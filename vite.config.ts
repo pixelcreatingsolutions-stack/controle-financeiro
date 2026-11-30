@@ -5,6 +5,12 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 const base = process.env.VITE_BASE ?? '/';
 
+for (const name of ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY']) {
+  if (/^\s*["']?sb_secret_/.test(process.env[name] ?? '')) {
+    throw new Error(`${name} contém a chave secreta (sb_secret_...). Use a Project URL e a chave publishable/anon.`);
+  }
+}
+
 export default defineConfig({
   base,
   plugins: [
