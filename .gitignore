@@ -1,0 +1,11 @@
+node_modules
+dist
+dev-dist
+.env
+.env.local
+*.local
+
+# Planilhas com dados financeiros pessoais
+*.xlsx
+*.xls
+*.tsbuildinfo
