@@ -52,6 +52,15 @@ O workflow [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) testa,
 
 O endereço fica `https://pixelcreatingsolutions-stack.github.io/controle-financeiro/`.
 
+## Publicar no Netlify
+
+A configuração está em [`netlify.toml`](netlify.toml).
+
+- **Pelo GitHub**: em [app.netlify.com](https://app.netlify.com), clique em **Add new site > Import an existing project**, escolha o repositório e confirme. Cada `push` na `main` publica de novo.
+- **Sem GitHub**: rode `npm run build` e arraste a pasta `dist` para [app.netlify.com/drop](https://app.netlify.com/drop).
+
+Para a sincronização, crie as variáveis `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` em **Site configuration > Environment variables** e publique de novo. No Supabase, adicione o endereço do Netlify (`https://SEU-SITE.netlify.app/`) em **Site URL** e **Redirect URLs**. Arrastando a pasta `dist`, as variáveis precisam estar no `.env` antes do `npm run build`.
+
 ## Primeiro uso
 
 1. Crie sua conta na tela de login (é preciso internet na primeira vez em cada aparelho).
