@@ -92,3 +92,7 @@ create policy "own transactions" on public.transactions
 drop policy if exists "own settings" on public.settings;
 create policy "own settings" on public.settings
   for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- Projetos novos do Supabase não expõem tabelas automaticamente à API.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.categories, public.transactions, public.settings to authenticated;
