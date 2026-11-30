@@ -13,6 +13,40 @@ import { useProjection } from '../lib/useProjection';
 const axisMoney = (v: number) => (Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}k` : String(v));
 type Mode = 'avista' | 'parcelado' | 'mensal';
 
+interface SimForm {
+  amountText: string;
+  mode: Mode;
+  installments: number;
+  startOffset: number;
+  description: string;
+  categoryId: string;
+}
+
+const EMPTY_SIM: SimForm = { amountText: '', mode: 'avista', installments: 3, startOffset: 0, description: '', categoryId: '' };
+
+/** Pagamentos do gasto simulado por mês da projeção, ou `null` se o valor não for válido. */
+function simSchedule(form: SimForm, horizon: number): number[] | null {
+  const amount = parseAmount(form.amountText);
+  if (Number.isNaN(amount) || amount <= 0) return null;
+  return expenseSchedule(
+    {
+      amount,
+      startOffset: Math.min(form.startOffset, horizon - 1),
+      installments: form.mode === 'parcelado' ? form.installments : 1,
+      recurring: form.mode === 'mensal',
+    },
+    horizon,
+  );
+}
+
+const simSummary = (form: SimForm) => {
+  const amount = formatBRL(parseAmount(form.amountText));
+  const what = form.description ? ` (${form.description})` : '';
+  if (form.mode === 'parcelado') return `${amount} em ${form.installments}x${what}`;
+  if (form.mode === 'mensal') return `${amount} por mês${what}`;
+  return `${amount} à vista${what}`;
+};
+
 function Verdict({ tone, title, children }: { tone: 'ok' | 'warn' | 'bad'; title: string; children?: React.ReactNode }) {
   const styles = {
     ok: 'border-emerald-200 bg-emerald-50 text-emerald-900',
@@ -27,31 +61,33 @@ function Verdict({ tone, title, children }: { tone: 'ok' | 'warn' | 'bad'; title
   );
 }
 
-function ExpenseSimulator({ months, reserva, categories }: { months: ProjectionMonth[]; reserva: number; categories: Category[] }) {
+function ExpenseSimulator({
+  months, reserva, categories, form, update, schedule, onRegistered,
+}: {
+  months: ProjectionMonth[];
+  reserva: number;
+  categories: Category[];
+  form: SimForm;
+  update: (patch: Partial<SimForm>) => void;
+  schedule: number[] | null;
+  onRegistered: () => void;
+}) {
   const toast = useToast();
-  const [amountText, setAmountText] = useState('');
-  const [mode, setMode] = useState<Mode>('avista');
-  const [installments, setInstallments] = useState(3);
-  const [startOffset, setStartOffset] = useState(0);
-  const [description, setDescription] = useState('');
-  const [categoryId, setCategoryId] = useState('');
+  const { amountText, mode, installments, description, categoryId } = form;
+  const startOffset = Math.min(form.startOffset, months.length - 1);
 
   const amount = parseAmount(amountText);
-  const valid = !Number.isNaN(amount) && amount > 0;
+  const valid = schedule !== null;
 
   const result = useMemo(() => {
-    if (!valid) return null;
+    if (!schedule) return null;
     const base = months.map((m) => m.saldo);
-    const schedule = expenseSchedule(
-      { amount, startOffset, installments: mode === 'parcelado' ? installments : 1, recurring: mode === 'mensal' },
-      months.length,
-    );
     const after = applySchedule(base, schedule);
     const capBefore = analyzeCapacity(base, reserva);
     const capAfter = analyzeCapacity(after, reserva);
     const minAfter = Math.min(...after);
     return { schedule, after, capBefore, capAfter, minAfter, minIdx: after.indexOf(minAfter) };
-  }, [valid, amount, startOffset, installments, mode, months, reserva]);
+  }, [schedule, months, reserva]);
 
   const expenseCats = categories.filter((c) => EXPENSE_KINDS.includes(c.kind) && !c.archived);
 
@@ -72,6 +108,7 @@ function ExpenseSimulator({ months, reserva, categories }: { months: ProjectionM
       });
     }
     toast('Gasto lançado');
+    onRegistered();
   };
 
   let verdict: React.ReactNode = null;
@@ -115,10 +152,10 @@ function ExpenseSimulator({ months, reserva, categories }: { months: ProjectionM
     <div className="grid gap-4 lg:grid-cols-5">
       <Card className="space-y-4 p-4 lg:col-span-2">
         <Field label="Valor total do gasto (R$)">
-          <Input inputMode="decimal" placeholder="0,00" value={amountText} onChange={(e) => setAmountText(e.target.value)} />
+          <Input inputMode="decimal" placeholder="0,00" value={amountText} onChange={(e) => update({ amountText: e.target.value })} />
         </Field>
         <Field label="Forma de pagamento">
-          <Select value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
+          <Select value={mode} onChange={(e) => update({ mode: e.target.value as Mode })}>
             <option value="avista">À vista</option>
             <option value="parcelado">Parcelado</option>
             <option value="mensal">Todo mês (assinatura, mensalidade)</option>
@@ -131,13 +168,13 @@ function ExpenseSimulator({ months, reserva, categories }: { months: ProjectionM
               min={2}
               max={48}
               value={installments}
-              onChange={(e) => setInstallments(Math.max(2, Math.min(48, Number(e.target.value) || 2)))}
+              onChange={(e) => update({ installments: Math.max(2, Math.min(48, Number(e.target.value) || 2)) })}
             />
           </Field>
         )}
         {mode === 'mensal' && <p className="-mt-2 text-xs text-slate-500">O valor informado sai todo mês, a partir do mês escolhido.</p>}
         <Field label={mode === 'avista' ? 'Mês do pagamento' : 'Mês do primeiro pagamento'}>
-          <Select value={startOffset} onChange={(e) => setStartOffset(Number(e.target.value))}>
+          <Select value={startOffset} onChange={(e) => update({ startOffset: Number(e.target.value) })}>
             {months.map((m, i) => (
               <option key={m.label} value={i}>{m.label}</option>
             ))}
@@ -148,10 +185,10 @@ function ExpenseSimulator({ months, reserva, categories }: { months: ProjectionM
           <div className="space-y-3 border-t border-slate-100 pt-4">
             <p className="text-sm font-medium text-slate-700">Gostou? Lance o gasto:</p>
             <Field label="Descrição">
-              <Input value={description} placeholder="Ex.: Geladeira" onChange={(e) => setDescription(e.target.value)} />
+              <Input value={description} placeholder="Ex.: Geladeira" onChange={(e) => update({ description: e.target.value })} />
             </Field>
             <Field label="Categoria">
-              <Select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+              <Select value={categoryId} onChange={(e) => update({ categoryId: e.target.value })}>
                 <option value="">Selecione…</option>
                 {EXPENSE_KINDS.map((k) => (
                   <optgroup key={k} label={KIND_LABELS[k]}>
@@ -241,12 +278,38 @@ function ExpenseSimulator({ months, reserva, categories }: { months: ProjectionM
   );
 }
 
-function SpendingCapacity({ months, reserva }: { months: ProjectionMonth[]; reserva: number }) {
-  const cap = analyzeCapacity(months.map((m) => m.saldo), reserva);
+function SpendingCapacity({
+  months, reserva, schedule, summary, onClear, onEdit,
+}: {
+  months: ProjectionMonth[];
+  reserva: number;
+  schedule: number[] | null;
+  summary: string;
+  onClear: () => void;
+  onEdit: () => void;
+}) {
+  const base = months.map((m) => m.saldo);
+  const saldos = schedule ? applySchedule(base, schedule) : base;
+  const cap = analyzeCapacity(saldos, reserva);
+  const capBefore = schedule ? analyzeCapacity(base, reserva) : null;
   const first = months[0];
+  const paid = (i: number) => schedule?.[i] ?? 0;
 
   return (
     <div className="space-y-4">
+      {schedule && capBefore && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+          <p>
+            Considerando o gasto simulado de <strong>{summary}</strong>. Sem ele, você poderia gastar{' '}
+            {formatBRL(capBefore.livreNoMes[0] ?? 0)} em {first?.label} ou {formatBRL(capBefore.mensalConstante)}/mês.
+          </p>
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={onEdit}>Editar</Button>
+            <Button variant="secondary" onClick={onClear}>Remover da conta</Button>
+          </div>
+        </div>
+      )}
+
       <div className="grid gap-3 sm:grid-cols-2">
         <Card className="p-4">
           <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Gasto extra único em {first?.label}</p>
@@ -266,7 +329,9 @@ function SpendingCapacity({ months, reserva }: { months: ProjectionMonth[]; rese
 
       {cap.primeiroAbaixoReserva >= 0 && (
         <Verdict tone="bad" title="Não há folga no momento">
-          Mesmo sem gastos extras, o caixa fica abaixo da reserva mínima em {months[cap.primeiroAbaixoReserva].label}.
+          {schedule
+            ? `Com o gasto simulado, o caixa fica abaixo da reserva mínima em ${months[cap.primeiroAbaixoReserva].label}.`
+            : `Mesmo sem gastos extras, o caixa fica abaixo da reserva mínima em ${months[cap.primeiroAbaixoReserva].label}.`}{' '}
           Reveja as despesas previstas ou a reserva em Ajustes.
         </Verdict>
       )}
@@ -291,10 +356,13 @@ function SpendingCapacity({ months, reserva }: { months: ProjectionMonth[]; rese
                   {(m.rendaEstimada > 0 || m.despesasEstimadas > 0) && <span className="ml-1 text-xs text-slate-400">*</span>}
                 </td>
                 <td className="tabular px-3 py-1.5 text-right">{formatBRL(m.renda)}</td>
-                <td className="tabular px-3 py-1.5 text-right">{formatBRL(m.despesas)}</td>
+                <td className="tabular px-3 py-1.5 text-right">
+                  {formatBRL(m.despesas + paid(i))}
+                  {paid(i) > 0 && <span className="block text-xs text-sky-700">inclui {formatBRL(paid(i))} simulado</span>}
+                </td>
                 <td className="tabular px-3 py-1.5 text-right font-semibold text-emerald-700">{formatBRL(cap.livreNoMes[i])}</td>
-                <td className="tabular px-3 py-1.5 text-right">{formatBRL(m.despesas + cap.livreNoMes[i])}</td>
-                <td className={cx('tabular px-3 py-1.5 text-right', m.saldo < reserva && 'text-rose-700')}>{formatBRL(m.saldo)}</td>
+                <td className="tabular px-3 py-1.5 text-right">{formatBRL(m.despesas + paid(i) + cap.livreNoMes[i])}</td>
+                <td className={cx('tabular px-3 py-1.5 text-right', saldos[i] < reserva && 'text-rose-700')}>{formatBRL(saldos[i])}</td>
               </tr>
             ))}
           </tbody>
@@ -314,6 +382,10 @@ export default function Simulator() {
   const [horizon, setHorizon] = useState(12);
   const [estimate, setEstimate] = useState(true);
   const data = useProjection(horizon, estimate);
+  const [sim, setSim] = useState<SimForm>(EMPTY_SIM);
+  const update = (patch: Partial<SimForm>) => setSim((s) => ({ ...s, ...patch }));
+  const months = data?.projection.months ?? [];
+  const schedule = useMemo(() => (months.length ? simSchedule(sim, months.length) : null), [sim, months.length]);
 
   return (
     <>
@@ -343,9 +415,24 @@ export default function Simulator() {
       {!data ? (
         <p className="text-slate-500">Carregando…</p>
       ) : tab === 'gasto' ? (
-        <ExpenseSimulator months={data.projection.months} reserva={data.reserva} categories={data.categories} />
+        <ExpenseSimulator
+          months={months}
+          reserva={data.reserva}
+          categories={data.categories}
+          form={sim}
+          update={update}
+          schedule={schedule}
+          onRegistered={() => setSim(EMPTY_SIM)}
+        />
       ) : (
-        <SpendingCapacity months={data.projection.months} reserva={data.reserva} />
+        <SpendingCapacity
+          months={months}
+          reserva={data.reserva}
+          schedule={schedule}
+          summary={simSummary(sim)}
+          onClear={() => setSim(EMPTY_SIM)}
+          onEdit={() => setTab('gasto')}
+        />
       )}
     </>
   );
