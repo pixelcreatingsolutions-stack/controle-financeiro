@@ -1,4 +1,4 @@
-# Controle Financeiro
+﻿# Controle Financeiro
 
 Aplicativo web para controlar renda, despesas, saldo e investimentos, criado a partir da planilha `Gastos.xlsx`.
 
@@ -37,8 +37,8 @@ Sem as variáveis do Supabase, o app roda no **modo local**: sem login, com os d
 1. Crie um projeto em [supabase.com](https://supabase.com).
 2. No painel, abra **SQL Editor**, cole o conteúdo de [`supabase/schema.sql`](supabase/schema.sql) e clique em **Run**. Isso cria as tabelas e as regras de segurança: cada usuário só vê os próprios dados.
 3. Em **Authentication > URL Configuration**, defina:
-   - **Site URL**: `https://pixelcreatingsolutions-stack.github.io/CCB/`
-   - **Redirect URLs**: `https://pixelcreatingsolutions-stack.github.io/CCB/` e `http://localhost:5173/`
+   - **Site URL**: `https://pixelcreatingsolutions-stack.github.io/controle-financeiro/`
+   - **Redirect URLs**: `https://pixelcreatingsolutions-stack.github.io/controle-financeiro/` e `http://localhost:5173/`
 4. Em **Project Settings > API**, copie a **Project URL** e a chave **anon public**.
 5. Para rodar no computador, copie `.env.example` para `.env` e preencha as duas variáveis.
 
@@ -50,7 +50,7 @@ O workflow [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) testa,
 2. Em **Settings > Secrets and variables > Actions**, crie os segredos `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` com os valores do passo 4 acima. Sem eles, o site publicado funciona no modo local.
 3. Rode novamente o workflow em **Actions > Deploy no GitHub Pages > Run workflow**.
 
-O endereço fica `https://pixelcreatingsolutions-stack.github.io/CCB/`.
+O endereço fica `https://pixelcreatingsolutions-stack.github.io/controle-financeiro/`.
 
 ## Primeiro uso
 
