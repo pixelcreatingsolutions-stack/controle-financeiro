@@ -44,7 +44,7 @@ Sem as variáveis do Supabase, o app roda no **modo local**: sem login, com os d
 
 ## Publicar no GitHub Pages
 
-O workflow [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) testa, gera e publica o site a cada `push` na branch `main`.
+O workflow [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) testa, gera e publica o site quando disparado manualmente em **Actions > Deploy no GitHub Pages > Run workflow** (a publicação automática fica com o Netlify).
 
 1. No repositório do GitHub, abra **Settings > Pages** e, em **Source**, escolha **GitHub Actions**.
 2. Em **Settings > Secrets and variables > Actions**, crie os segredos `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` com os valores do passo 4 acima. Sem eles, o site publicado funciona no modo local.
