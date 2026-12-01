@@ -3,10 +3,11 @@ import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContai
 import { ProjectionControls } from '../components/ProjectionControls';
 import { useToast } from '../components/Toast';
 import { Button, Card, Field, Input, PageHeader, Select, cx } from '../components/ui';
-import { createTransaction } from '../db/repo';
+import { createTransaction, updateSettings } from '../db/repo';
+import { round2 } from '../lib/calc';
 import { EXPENSE_KINDS, KIND_LABELS, type Category } from '../db/types';
 import { toISODate } from '../lib/dates';
-import { formatBRL, parseAmount } from '../lib/money';
+import { amountToInput, formatBRL, parseAmount } from '../lib/money';
 import { analyzeCapacity, applySchedule, expenseSchedule, freeToSpend, type ProjectionMonth } from '../lib/projection';
 import { useProjection } from '../lib/useProjection';
 
@@ -281,6 +282,51 @@ function ExpenseSimulator({
   );
 }
 
+function OpeningBalance({ label, saldoAbertura, saldoInicial }: { label: string; saldoAbertura: number; saldoInicial: number }) {
+  const toast = useToast();
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState('');
+  const value = parseAmount(text);
+  const valid = !Number.isNaN(value);
+
+  const save = async () => {
+    if (!valid) return;
+    // O saldo inicial absorve a diferença: os lançamentos antigos continuam iguais.
+    await updateSettings({ saldoInicial: round2(saldoInicial + value - saldoAbertura) });
+    setEditing(false);
+    toast(`Saldo ajustado: ${label} começa com ${formatBRL(value)}`);
+  };
+
+  return (
+    <Card className="flex flex-wrap items-center justify-between gap-3 border-sky-200 bg-sky-50 p-4 text-sm text-sky-950">
+      {!editing ? (
+        <>
+          <p>
+            Pelos seus lançamentos, você começou <strong>{label}</strong> com{' '}
+            <strong className="tabular">{formatBRL(saldoAbertura)}</strong> em conta. Está certo?
+          </p>
+          <Button variant="secondary" onClick={() => { setText(amountToInput(saldoAbertura)); setEditing(true); }}>
+            Não, corrigir
+          </Button>
+        </>
+      ) : (
+        <form className="flex w-full flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); save(); }}>
+          <div className="min-w-60 flex-1">
+            <Field label={`Quanto você tinha em conta de verdade no início de ${label}? (R$)`}>
+              <Input inputMode="decimal" autoFocus value={text} onChange={(e) => setText(e.target.value)} />
+            </Field>
+          </div>
+          <Button type="submit" disabled={!valid}>Salvar</Button>
+          <Button variant="secondary" onClick={() => setEditing(false)}>Cancelar</Button>
+          <p className="w-full text-xs text-sky-800">
+            O app ajusta o saldo inicial em Ajustes para bater com esse valor. Seus lançamentos não mudam.
+          </p>
+        </form>
+      )}
+    </Card>
+  );
+}
+
 function SpendingCapacity({
   months, reserva, saldoAbertura, saldoInicial, schedule, summary, onClear, onEdit,
 }: {
@@ -322,6 +368,8 @@ function SpendingCapacity({
 
   return (
     <div className="space-y-4">
+      {m0 && <OpeningBalance label={m0.label} saldoAbertura={saldoAbertura} saldoInicial={saldoInicial} />}
+
       {m0 && (
         <Card className="grid gap-4 p-4 md:grid-cols-2">
           <div>
