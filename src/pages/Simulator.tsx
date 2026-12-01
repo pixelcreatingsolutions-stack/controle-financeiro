@@ -279,10 +279,12 @@ function ExpenseSimulator({
 }
 
 function SpendingCapacity({
-  months, reserva, schedule, summary, onClear, onEdit,
+  months, reserva, saldoAbertura, saldoInicial, schedule, summary, onClear, onEdit,
 }: {
   months: ProjectionMonth[];
   reserva: number;
+  saldoAbertura: number;
+  saldoInicial: number;
   schedule: number[] | null;
   summary: string;
   onClear: () => void;
@@ -295,8 +297,25 @@ function SpendingCapacity({
   const first = months[0];
   const paid = (i: number) => schedule?.[i] ?? 0;
 
+  const estimatedIncome = months.some((m) => m.rendaEstimada > 0);
+
   return (
     <div className="space-y-4">
+      <Card className="p-4 text-sm text-slate-700">
+        <p>
+          Caixa no início de <strong>{first?.label}</strong>: <strong className="tabular">{formatBRL(saldoAbertura)}</strong>
+          {' '}= saldo inicial de {formatBRL(saldoInicial)} (Ajustes) + {formatBRL(saldoAbertura - saldoInicial)} de todos os
+          lançamentos anteriores (renda − despesas − aportes, de todos os meses e anos).
+        </p>
+        {estimatedIncome && (
+          <p className="mt-2 text-xs text-amber-800">
+            Parte da renda é estimada pelos 3 meses anteriores (indicada em laranja na tabela), porque essas categorias não têm
+            renda lançada no mês. Se você não vai receber esse valor, desmarque "Estimar meses sem lançamentos" ou lance a
+            renda real.
+          </p>
+        )}
+      </Card>
+
       {schedule && capBefore && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
           <p>
@@ -355,7 +374,10 @@ function SpendingCapacity({
                   {m.label}
                   {(m.rendaEstimada > 0 || m.despesasEstimadas > 0) && <span className="ml-1 text-xs text-slate-400">*</span>}
                 </td>
-                <td className="tabular px-3 py-1.5 text-right">{formatBRL(m.renda)}</td>
+                <td className="tabular px-3 py-1.5 text-right">
+                  {formatBRL(m.renda)}
+                  {m.rendaEstimada > 0 && <span className="block text-xs text-amber-700">{formatBRL(m.rendaEstimada)} estimado</span>}
+                </td>
                 <td className="tabular px-3 py-1.5 text-right">
                   {formatBRL(m.despesas + paid(i))}
                   {paid(i) > 0 && <span className="block text-xs text-sky-700">inclui {formatBRL(paid(i))} simulado</span>}
@@ -428,6 +450,8 @@ export default function Simulator() {
         <SpendingCapacity
           months={months}
           reserva={data.reserva}
+          saldoAbertura={data.projection.saldoAbertura}
+          saldoInicial={data.settings.saldoInicial}
           schedule={schedule}
           summary={simSummary(sim)}
           onClear={() => setSim(EMPTY_SIM)}
