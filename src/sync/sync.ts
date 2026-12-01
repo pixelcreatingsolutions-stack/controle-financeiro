@@ -3,6 +3,7 @@ import { db } from '../db/db';
 import type { Category, Settings, Transaction } from '../db/types';
 import { supabase } from '../lib/supabase';
 import { migrateKind } from '../lib/classify';
+import { defaultPaid } from '../lib/dates';
 
 /* ------------------------------ Estado ------------------------------ */
 
@@ -101,6 +102,7 @@ const transactionSpec: TableSpec<Transaction> = {
     description: t.description,
     amount: t.amount,
     op: t.op ?? null,
+    paid: t.paid === undefined ? null : !!t.paid,
     deleted: !!t.deleted,
     updated_at: t.updatedAt,
   }),
@@ -111,6 +113,7 @@ const transactionSpec: TableSpec<Transaction> = {
     description: (r.description as string) ?? '',
     amount: Number(r.amount),
     ...(r.op ? { op: r.op as Transaction['op'] } : {}),
+    paid: r.paid == null ? defaultPaid(r.date as string) : r.paid ? 1 : 0,
     deleted: r.deleted ? 1 : 0,
     updatedAt: r.updated_at,
     dirty: 0,

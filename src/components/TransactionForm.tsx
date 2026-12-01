@@ -20,6 +20,7 @@ const schema = z.object({
   description: z.string().max(200, 'Máximo de 200 caracteres'),
   repeat: z.string(),
   op: z.enum(['aporte', 'resgate', 'rendimento']),
+  paid: z.boolean(),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -37,7 +38,7 @@ export function TransactionForm({
   open: boolean;
   onClose: () => void;
   editing?: Transaction | null;
-  defaults?: { date?: string; categoryId?: string; op?: InvestOp };
+  defaults?: { date?: string; categoryId?: string; op?: InvestOp; paid?: boolean };
   /** Restringe as categorias mostradas (ex.: só investimentos). */
   onlyKinds?: CategoryKind[];
   title?: string;
@@ -63,6 +64,7 @@ export function TransactionForm({
             description: editing.description,
             repeat: '1',
             op: editing.op ?? 'aporte',
+            paid: editing.paid !== 0,
           }
         : {
             date: defaults?.date ?? todayISO(),
@@ -71,13 +73,16 @@ export function TransactionForm({
             description: '',
             repeat: '1',
             op: defaults?.op ?? 'aporte',
+            paid: defaults?.paid ?? (defaults?.date ?? todayISO()) <= todayISO(),
           },
     );
-  }, [open, editing, defaults?.date, defaults?.categoryId, defaults?.op, reset]);
+  }, [open, editing, defaults?.date, defaults?.categoryId, defaults?.op, defaults?.paid, reset]);
 
   const selectedId = watch('categoryId');
   const selectedKind = categories?.find((c) => c.id === selectedId)?.kind;
   const isInvestment = selectedKind === 'investimento';
+  const isExpense = selectedKind === 'fixa' || selectedKind === 'variavel';
+  const repeat = Number(watch('repeat') ?? 1);
 
   const onSubmit = async (v: FormValues) => {
     const input = {
@@ -86,6 +91,7 @@ export function TransactionForm({
       categoryId: v.categoryId,
       description: v.description,
       op: isInvestment ? v.op : undefined,
+      paid: isExpense ? (v.paid ? 1 : 0) as 0 | 1 : 1 as const,
     };
     if (editing) {
       await updateTransaction(editing.id, input);
@@ -158,6 +164,19 @@ export function TransactionForm({
               ))}
             </Select>
           </Field>
+        )}
+
+        {isExpense && (
+          <label className="flex items-start gap-2 text-sm text-slate-700">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-emerald-600" {...register('paid')} />
+            <span>
+              Já paga
+              <span className="block text-xs text-slate-500">
+                Desmarcado, fica em Contas a pagar com vencimento na data acima
+                {!editing && repeat > 1 && '. Nas repetições, os meses que ainda não venceram ficam a pagar'}.
+              </span>
+            </span>
+          </label>
         )}
 
         <Field label="Descrição" error={errors.description?.message}>

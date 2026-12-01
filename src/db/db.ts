@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie';
 import { migrateKind } from '../lib/classify';
+import { defaultPaid } from '../lib/dates';
 import type { Category, Settings, Transaction } from './types';
 
 export const db = new Dexie('controle-financeiro') as Dexie & {
@@ -38,6 +39,22 @@ db.version(2)
       .modify((s: Settings & { investPct?: number }) => {
         s.reservaMinima ??= 0;
         delete s.investPct;
+      });
+  });
+
+// v3: contas a pagar. O que já venceu fica como pago; o que vence depois de hoje, a pagar.
+db.version(3)
+  .stores(stores)
+  .upgrade(async (tx) => {
+    const ts = new Date().toISOString();
+    await tx
+      .table('transactions')
+      .toCollection()
+      .modify((t: Transaction) => {
+        if (t.paid !== undefined) return;
+        t.paid = defaultPaid(t.date);
+        t.updatedAt = ts;
+        t.dirty = 1;
       });
   });
 

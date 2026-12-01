@@ -1,5 +1,5 @@
 import { db, notifyLocalChange } from './db';
-import { addMonths } from '../lib/dates';
+import { addMonths, defaultPaid } from '../lib/dates';
 import {
   DEFAULT_SETTINGS,
   type Category,
@@ -20,19 +20,25 @@ export interface TransactionInput {
   description: string;
   amount: number;
   op?: InvestOp;
+  paid?: 0 | 1;
 }
 
+/** Com repetição, `paid` vale só para o primeiro mês; os seguintes seguem o vencimento. */
 export async function createTransaction(input: TransactionInput, repeatMonths = 1): Promise<string[]> {
   const ts = now();
-  const rows: Transaction[] = Array.from({ length: Math.max(1, repeatMonths) }, (_, i) => ({
-    id: uuid(),
-    ...input,
-    description: input.description.trim(),
-    date: addMonths(input.date, i),
-    updatedAt: ts,
-    deleted: 0,
-    dirty: 1,
-  }));
+  const rows: Transaction[] = Array.from({ length: Math.max(1, repeatMonths) }, (_, i) => {
+    const date = addMonths(input.date, i);
+    return {
+      id: uuid(),
+      ...input,
+      description: input.description.trim(),
+      date,
+      paid: i === 0 && input.paid !== undefined ? input.paid : defaultPaid(date),
+      updatedAt: ts,
+      deleted: 0,
+      dirty: 1,
+    };
+  });
   await db.transactions.bulkAdd(rows);
   notifyLocalChange();
   return rows.map((r) => r.id);
@@ -71,6 +77,12 @@ export async function duplicateTransaction(id: string): Promise<string | undefin
     op: t.op,
   });
   return newId;
+}
+
+export async function setTransactionsPaid(ids: string[], paid: 0 | 1) {
+  const ts = now();
+  await db.transactions.bulkUpdate(ids.map((key) => ({ key, changes: { paid, updatedAt: ts, dirty: 1 } })));
+  notifyLocalChange();
 }
 
 /* ----------------------------- Categorias ----------------------------- */

@@ -20,6 +20,7 @@ create table if not exists public.transactions (
   description text not null default '',
   amount numeric(14, 2) not null,
   op text,
+  paid boolean,
   deleted boolean not null default false,
   updated_at timestamptz not null default now(),
   synced_at timestamptz not null default now()
@@ -35,6 +36,7 @@ create table if not exists public.settings (
 
 -- Ajustes para quem criou as tabelas com uma versão anterior deste arquivo.
 alter table public.transactions add column if not exists op text;
+alter table public.transactions add column if not exists paid boolean;
 alter table public.settings add column if not exists reserva_minima numeric(14, 2) not null default 0;
 alter table public.categories drop constraint if exists categories_kind_check;
 alter table public.categories add constraint categories_kind_check

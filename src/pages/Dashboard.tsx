@@ -7,9 +7,10 @@ import { useOnline, useSyncState } from '../sync/useSync';
 import { TransactionForm } from '../components/TransactionForm';
 import { Button, Card, EmptyState, PageHeader, PlusIcon, cx } from '../components/ui';
 import { seedDefaultCategories } from '../db/repo';
-import { EXPENSE_KINDS, KIND_LABELS } from '../db/types';
+import { useAllTransactions } from '../db/hooks';
+import { EXPENSE_KINDS, KIND_LABELS, type Category } from '../db/types';
 import { sum } from '../lib/calc';
-import { defaultDateFor, MONTHS_SHORT } from '../lib/dates';
+import { addDays, defaultDateFor, MONTHS_SHORT, todayISO } from '../lib/dates';
 import { formatBRL } from '../lib/money';
 import { useYearSummary } from '../lib/useYearSummary';
 import { useProjection } from '../lib/useProjection';
@@ -23,6 +24,34 @@ function Stat({ label, value, tone, hint }: { label: string; value: number; tone
       <p className={cx('tabular mt-1 text-lg font-bold sm:text-2xl', color)}>{formatBRL(value)}</p>
       {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
     </Card>
+  );
+}
+
+function BillsAlert({ categories }: { categories: Category[] }) {
+  const all = useAllTransactions();
+  if (!all) return null;
+  const expenseIds = new Set(categories.filter((c) => EXPENSE_KINDS.includes(c.kind)).map((c) => c.id));
+  const today = todayISO();
+  const week = addDays(today, 7);
+  const pending = all.filter((t) => t.paid === 0 && expenseIds.has(t.categoryId));
+  const late = pending.filter((t) => t.date < today);
+  const soon = pending.filter((t) => t.date >= today && t.date <= week);
+  if (!late.length && !soon.length) return null;
+  const total = (l: typeof all) => formatBRL(l.reduce((s, t) => s + t.amount, 0));
+  return (
+    <Link
+      to="/contas"
+      className={cx(
+        'mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm',
+        late.length ? 'border-rose-200 bg-rose-50 text-rose-900' : 'border-amber-200 bg-amber-50 text-amber-900',
+      )}
+    >
+      <span>
+        {late.length > 0 && <><strong>{late.length} conta(s) atrasada(s)</strong> ({total(late)}){soon.length > 0 && ' · '}</>}
+        {soon.length > 0 && <><strong>{soon.length} vencendo em 7 dias</strong> ({total(soon)})</>}
+      </span>
+      <span className="font-medium underline">Ver contas</span>
+    </Link>
   );
 }
 
@@ -89,6 +118,8 @@ export default function Dashboard() {
           </>
         }
       />
+
+      <BillsAlert categories={categories} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <Stat label="Renda do mês" value={summary.renda[m]} tone="pos" />

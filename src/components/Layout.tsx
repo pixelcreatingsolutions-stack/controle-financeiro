@@ -3,11 +3,12 @@ import { useAuth } from '../auth/AuthProvider';
 import { usePendingCount } from '../db/hooks';
 import { syncNow } from '../sync/sync';
 import { useOnline, useSyncState } from '../sync/useSync';
-import { CalcIcon, cx, GearIcon, GridIcon, HomeIcon, ListIcon, MoreIcon, SyncIcon, TagIcon, TrendIcon } from './ui';
+import { BillIcon, CalcIcon, cx, GearIcon, GridIcon, HomeIcon, ListIcon, MoreIcon, SyncIcon, TagIcon, TrendIcon } from './ui';
 
 const NAV = [
   { to: '/', label: 'Painel', short: 'Painel', Icon: HomeIcon, end: true, mobile: true },
   { to: '/lancamentos', label: 'Lançamentos', short: 'Lançamentos', Icon: ListIcon, mobile: true },
+  { to: '/contas', label: 'Contas a pagar', short: 'Contas', Icon: BillIcon, mobile: true },
   { to: '/investimentos', label: 'Investimentos', short: 'Investir', Icon: TrendIcon, mobile: true },
   { to: '/simulador', label: 'Simulador', short: 'Simular', Icon: CalcIcon, mobile: true },
   { to: '/grade', label: 'Grade anual', short: 'Grade', Icon: GridIcon },
@@ -117,7 +118,7 @@ export function Layout() {
         </main>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
         {MOBILE_NAV.map(({ to, short, Icon, end }) => (
           <NavLink
             key={to}
@@ -125,7 +126,7 @@ export function Layout() {
             end={end}
             className={({ isActive }) =>
               cx(
-                'flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium',
+                'flex min-w-0 flex-col items-center gap-0.5 py-2 text-[10px] font-medium',
                 isActive || (to === '/mais' && MORE_LINKS.some((l) => l.to === pathname))
                   ? 'text-emerald-700'
                   : 'text-slate-500',

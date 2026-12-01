@@ -169,7 +169,12 @@ export default function Transactions() {
                           setFormOpen(true);
                         }}
                       >
-                        <p className="truncate text-sm font-medium text-slate-800">{t.description || c?.name || 'Sem descrição'}</p>
+                        <p className="truncate text-sm font-medium text-slate-800">
+                          {t.paid === 0 && effect < 0 && c?.kind !== 'investimento' && (
+                            <span className="mr-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-800">A pagar</span>
+                          )}
+                          {t.description || c?.name || 'Sem descrição'}
+                        </p>
                         <p className="truncate text-xs text-slate-500">
                           {c ? `${c.name} · ${group}` : 'Categoria removida'}
                         </p>

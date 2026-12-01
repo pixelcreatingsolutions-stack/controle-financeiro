@@ -1,6 +1,6 @@
 import { db, notifyLocalChange } from '../db/db';
 import type { Category, Transaction } from '../db/types';
-import { toISODate } from '../lib/dates';
+import { defaultPaid, toISODate } from '../lib/dates';
 import { guessYear, normalize, parseWorkbook, type ParsedRow } from './parseWorkbook';
 
 export interface XlsxPreview {
@@ -64,12 +64,14 @@ export async function importParsedRows(rows: ParsedRow[], year: number, replaceY
       }
       row.values.forEach((amount, month0) => {
         if (!amount) return;
+        const date = toISODate(year, month0, 1);
         newTxs.push({
           id: crypto.randomUUID(),
           categoryId: cat.id,
-          date: toISODate(year, month0, 1),
+          date,
           description: row.name,
           amount: Math.round(amount * 100) / 100,
+          paid: defaultPaid(date),
           updatedAt: ts,
           deleted: 0,
           dirty: 1,

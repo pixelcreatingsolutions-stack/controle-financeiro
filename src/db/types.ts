@@ -42,6 +42,8 @@ export interface Transaction {
   /** Sempre positivo; a direção vem do grupo da categoria (e de `op` nos investimentos). */
   amount: number;
   op?: InvestOp;
+  /** Só tem efeito em despesas: 0 = conta a pagar (a data é o vencimento), 1 = paga. */
+  paid?: Flag;
   updatedAt: string;
   deleted: Flag;
   dirty: Flag;

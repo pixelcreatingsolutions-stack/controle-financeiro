@@ -16,6 +16,7 @@ const SettingsPage = lazy(() => import('./pages/Settings'));
 const Investments = lazy(() => import('./pages/Investments'));
 const Simulator = lazy(() => import('./pages/Simulator'));
 const More = lazy(() => import('./pages/More'));
+const Bills = lazy(() => import('./pages/Bills'));
 
 function NewPasswordModal() {
   const { recovering, updatePassword } = useAuth();
@@ -64,6 +65,7 @@ function Shell() {
             <Route element={<Layout />}>
               <Route index element={<Dashboard />} />
               <Route path="lancamentos" element={<Transactions />} />
+              <Route path="contas" element={<Bills />} />
               <Route path="investimentos" element={<Investments />} />
               <Route path="simulador" element={<Simulator />} />
               <Route path="mais" element={<More />} />
