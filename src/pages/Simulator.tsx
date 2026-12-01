@@ -352,6 +352,7 @@ function SpendingCapacity({
   const opening = (i: number) => (i === 0 ? saldoAbertura : saldos[i - 1]);
   const saidas = (i: number) => months[i].despesas + paid(i) + months[i].aportes;
   const resultado = (i: number) => saldos[i] - opening(i);
+  const acumulado = (i: number) => round2(saldos[i] - saldoAbertura);
   const totalResultado = round2(saldos.length ? saldos[saldos.length - 1] - saldoAbertura : 0);
   const totalFree = round2(free.livreNoMes.reduce((s, v) => s + v, 0));
   const m0 = first;
@@ -461,6 +462,7 @@ function SpendingCapacity({
               <th className="px-3 py-2 text-right">Entra</th>
               <th className="px-3 py-2 text-right">Sai</th>
               <th className="px-3 py-2 text-right">Resultado do mês</th>
+              <th className="px-3 py-2 text-right">Sobra acumulada</th>
               <th className="px-3 py-2 text-right">Termina com</th>
               <th className="bg-emerald-50 px-3 py-2 text-right text-emerald-800">Livre (gastar ou guardar)</th>
             </tr>
@@ -483,6 +485,9 @@ function SpendingCapacity({
                   {resultado(i) > 0 ? '+' : ''}
                   {formatBRL(resultado(i))}
                 </td>
+                <td className={cx('tabular px-3 py-1.5 text-right', acumulado(i) < 0 ? 'text-rose-700' : 'text-emerald-700')}>
+                  {formatBRL(acumulado(i))}
+                </td>
                 <td className={cx('tabular px-3 py-1.5 text-right font-semibold', saldos[i] < reserva ? 'text-rose-700' : 'text-slate-900')}>
                   {formatBRL(saldos[i])}
                 </td>
@@ -497,12 +502,13 @@ function SpendingCapacity({
                 {formatBRL(totalResultado)}
               </td>
               <td />
+              <td />
               <td className="tabular bg-emerald-50 px-3 py-2 text-right text-emerald-700">{formatBRL(totalFree)}</td>
             </tr>
           </tfoot>
         </table>
         <div className="space-y-1 border-t border-slate-100 px-3 py-2 text-xs text-slate-500">
-          <p><strong>Começa com</strong> + <strong>Entra</strong> − <strong>Sai</strong> = <strong>Termina com</strong> (dinheiro em conta no fim do mês). O <strong>resultado do mês</strong> é só Entra − Sai.</p>
+          <p><strong>Começa com</strong> + <strong>Entra</strong> − <strong>Sai</strong> = <strong>Termina com</strong> (dinheiro em conta no fim do mês). O <strong>resultado do mês</strong> é só Entra − Sai, e a <strong>sobra acumulada</strong> soma os resultados desde o primeiro mês.</p>
           <p>
             <strong>Livre</strong> é o que sobra no mês depois de cobrir os meses seguintes que fecham no negativo e de manter a
             reserva de {formatBRL(reserva)}: você pode gastar ou guardar.

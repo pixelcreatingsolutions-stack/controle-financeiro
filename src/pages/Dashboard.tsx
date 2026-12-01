@@ -125,6 +125,12 @@ export default function Dashboard() {
         <Stat label="Renda do mês" value={summary.renda[m]} tone="pos" />
         <Stat label="Despesas do mês" value={summary.despesas[m]} tone="neg" />
         <Stat label="Resultado do mês" value={summary.resultado[m]} tone="auto" />
+        <Stat
+          label="Sobra acumulada no ano"
+          value={sum(summary.resultado.slice(0, m + 1))}
+          tone="auto"
+          hint={m === 0 ? `Em ${MONTHS_SHORT[0]}/${year}` : `De ${MONTHS_SHORT[0]} a ${MONTHS_SHORT[m]}/${year}`}
+        />
         <Stat label="Saldo em caixa" value={summary.saldo[m]} tone="auto" hint="Acumulado no fim do mês" />
         <Stat label="Total investido" value={summary.investido[m]} hint="Aportes - resgates + rendimentos" />
         <Link to="/investimentos" className="block">
