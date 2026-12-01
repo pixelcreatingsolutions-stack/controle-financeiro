@@ -7,7 +7,7 @@ import { createTransaction } from '../db/repo';
 import { EXPENSE_KINDS, KIND_LABELS, type Category } from '../db/types';
 import { toISODate } from '../lib/dates';
 import { formatBRL, parseAmount } from '../lib/money';
-import { analyzeCapacity, applySchedule, expenseSchedule, type ProjectionMonth } from '../lib/projection';
+import { analyzeCapacity, applySchedule, expenseSchedule, freeToSpend, type ProjectionMonth } from '../lib/projection';
 import { useProjection } from '../lib/useProjection';
 
 const axisMoney = (v: number) => (Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}k` : String(v));
@@ -62,10 +62,11 @@ function Verdict({ tone, title, children }: { tone: 'ok' | 'warn' | 'bad'; title
 }
 
 function ExpenseSimulator({
-  months, reserva, categories, form, update, schedule, onRegistered,
+  months, reserva, saldoAbertura, categories, form, update, schedule, onRegistered,
 }: {
   months: ProjectionMonth[];
   reserva: number;
+  saldoAbertura: number;
   categories: Category[];
   form: SimForm;
   update: (patch: Partial<SimForm>) => void;
@@ -85,9 +86,11 @@ function ExpenseSimulator({
     const after = applySchedule(base, schedule);
     const capBefore = analyzeCapacity(base, reserva);
     const capAfter = analyzeCapacity(after, reserva);
+    const freeBefore = freeToSpend(base, saldoAbertura, reserva);
+    const freeAfter = freeToSpend(after, saldoAbertura, reserva);
     const minAfter = Math.min(...after);
-    return { schedule, after, capBefore, capAfter, minAfter, minIdx: after.indexOf(minAfter) };
-  }, [schedule, months, reserva]);
+    return { schedule, after, capBefore, capAfter, freeBefore, freeAfter, minAfter, minIdx: after.indexOf(minAfter) };
+  }, [schedule, months, reserva, saldoAbertura]);
 
   const expenseCats = categories.filter((c) => EXPENSE_KINDS.includes(c.kind) && !c.archived);
 
@@ -220,9 +223,9 @@ function ExpenseSimulator({
               </p>
             </Card>
             <Card className="p-3">
-              <p className="text-xs text-slate-500">Gasto extra mensal possível</p>
+              <p className="text-xs text-slate-500">Livre para gastar em {months[0]?.label}</p>
               <p className="tabular text-sm font-semibold">
-                {formatBRL(result.capBefore.mensalConstante)} → {formatBRL(result.capAfter.mensalConstante)}
+                {formatBRL(result.freeBefore.livreNoMes[0] ?? 0)} → {formatBRL(result.freeAfter.livreNoMes[0] ?? 0)}
               </p>
             </Card>
           </div>
@@ -293,7 +296,8 @@ function SpendingCapacity({
   const base = months.map((m) => m.saldo);
   const saldos = schedule ? applySchedule(base, schedule) : base;
   const cap = analyzeCapacity(saldos, reserva);
-  const capBefore = schedule ? analyzeCapacity(base, reserva) : null;
+  const free = freeToSpend(saldos, saldoAbertura, reserva);
+  const freeBefore = schedule ? freeToSpend(base, saldoAbertura, reserva) : null;
   const first = months[0];
   const paid = (i: number) => schedule?.[i] ?? 0;
 
@@ -302,8 +306,8 @@ function SpendingCapacity({
   const opening = (i: number) => (i === 0 ? saldoAbertura : saldos[i - 1]);
   const saidas = (i: number) => months[i].despesas + paid(i) + months[i].aportes;
   const resultado = (i: number) => saldos[i] - opening(i);
-  const tightIdx = saldos.length ? saldos.indexOf(Math.min(...saldos)) : 0;
   const m0 = first;
+  const tightIdx = saldos.length ? saldos.indexOf(Math.min(...saldos)) : 0;
 
   const Step = ({ label, value, sign, strong, hint }: { label: string; value: number; sign?: '+' | '−' | '='; strong?: boolean; hint?: string }) => (
     <div className={cx('flex items-baseline justify-between gap-3 py-1', strong && 'border-t border-slate-200 pt-2 font-semibold')}>
@@ -321,53 +325,61 @@ function SpendingCapacity({
       {m0 && (
         <Card className="grid gap-4 p-4 md:grid-cols-2">
           <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Pode gastar a mais em {m0.label}</p>
-            <p className="tabular mt-1 text-3xl font-bold text-emerald-700">{formatBRL(cap.livreNoMes[0] ?? 0)}</p>
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Livre para gastar em {m0.label}</p>
+            <p className="tabular mt-1 text-3xl font-bold text-emerald-700">{formatBRL(free.livreNoMes[0] ?? 0)}</p>
             <p className="mt-2 text-sm text-slate-600">
-              Além das despesas já previstas, sem deixar o dinheiro em conta abaixo da reserva mínima de {formatBRL(reserva)},
-              nem neste mês nem nos seguintes.
+              O que sobra da renda do mês depois das despesas previstas, sem mexer nos {formatBRL(saldoAbertura)} que você já
+              tem em conta e sem faltar dinheiro nos meses seguintes.
             </p>
             {resultado(0) < 0 && (
-              <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">
-                Em {m0.label} você gasta {formatBRL(-resultado(0))} a mais do que ganha. Essa diferença, e qualquer gasto extra,
-                sai do dinheiro que você já tem guardado ({formatBRL(saldoAbertura)}).
+              <p className="mt-3 rounded-lg bg-rose-50 p-2 text-xs text-rose-900">
+                Em {m0.label} você gasta {formatBRL(-resultado(0))} a mais do que ganha, então não sobra nada livre. Essa
+                diferença já sai do dinheiro guardado.
               </p>
             )}
             <p className="mt-3 text-sm text-slate-600">
-              Se preferir um valor fixo: <strong className="tabular text-emerald-700">{formatBRL(cap.mensalConstante)}/mês</strong> a
-              mais em todos os {months.length} meses.
+              Valor fixo livre todo mês: <strong className="tabular text-emerald-700">{formatBRL(free.mensalConstante)}/mês</strong>{' '}
+              nos {months.length} meses.
             </p>
+            {(cap.livreNoMes[0] ?? 0) > (free.livreNoMes[0] ?? 0) && (
+              <p className="mt-3 text-xs text-slate-500">
+                Usando também o dinheiro guardado, daria para gastar até {formatBRL(cap.livreNoMes[0])} em {m0.label} sem a conta
+                ficar abaixo da reserva mínima, mas isso diminui o que você tem guardado.
+              </p>
+            )}
           </div>
 
           <div className="rounded-lg bg-slate-50 p-3 text-sm">
             <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Como chegamos nesse valor</p>
-            <Step
-              label={`Dinheiro em conta no início de ${m0.label}`}
-              value={saldoAbertura}
-              hint={`Saldo inicial (${formatBRL(saldoInicial)}) + tudo que entrou e saiu antes`}
-            />
             <Step sign="+" label="Renda prevista" value={m0.renda} hint={m0.rendaEstimada > 0 ? `${formatBRL(m0.rendaEstimada)} é estimativa` : undefined} />
             <Step sign="−" label="Despesas previstas" value={m0.despesas + paid(0)} hint={paid(0) > 0 ? `inclui ${formatBRL(paid(0))} do gasto simulado` : undefined} />
             {m0.aportes !== 0 && <Step sign="−" label="Investimentos (aportes − resgates)" value={m0.aportes} />}
-            <Step sign="=" label={`Sobra no fim de ${m0.label}`} value={saldos[0]} strong />
-            {tightIdx > 0 && (
+            <Step sign="=" label={`Sobra do mês`} value={resultado(0)} strong />
+            {free.guardarParaDepois[0] > 0 && resultado(0) > 0 && (
               <Step
-                label={`Mas em ${months[tightIdx].label} a conta cai para`}
-                value={saldos[tightIdx]}
-                hint="Vale o menor valor dos próximos meses: o que você gastar agora faz falta lá também"
+                sign="−"
+                label="Guardar para os meses negativos"
+                value={Math.min(free.guardarParaDepois[0], resultado(0))}
+                hint={`Meses seguintes, até ${months[tightIdx].label}, gastam mais do que ganham e vão precisar desse dinheiro`}
               />
             )}
-            <Step sign="−" label="Reserva mínima (Ajustes)" value={reserva} />
-            <Step sign="=" label="Pode gastar a mais" value={cap.livreNoMes[0] ?? 0} strong />
+            {free.completarReserva[0] > 0 && resultado(0) > 0 && (
+              <Step sign="−" label="Completar a reserva mínima" value={free.completarReserva[0]} hint={`Reserva de ${formatBRL(reserva)} em Ajustes`} />
+            )}
+            <Step sign="=" label="Livre para gastar" value={free.livreNoMes[0] ?? 0} strong />
+            <p className="mt-2 text-xs text-slate-400">
+              Dinheiro em conta no início de {m0.label}: {formatBRL(saldoAbertura)} (saldo inicial de {formatBRL(saldoInicial)} +
+              tudo que entrou e saiu antes). Esse valor fica protegido.
+            </p>
           </div>
         </Card>
       )}
 
-      {schedule && capBefore && (
+      {schedule && freeBefore && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
           <p>
-            Considerando o gasto simulado de <strong>{summary}</strong>. Sem ele, você poderia gastar{' '}
-            {formatBRL(capBefore.livreNoMes[0] ?? 0)} em {first?.label} ou {formatBRL(capBefore.mensalConstante)}/mês.
+            Considerando o gasto simulado de <strong>{summary}</strong>. Sem ele, ficariam livres{' '}
+            {formatBRL(freeBefore.livreNoMes[0] ?? 0)} em {first?.label} ou {formatBRL(freeBefore.mensalConstante)}/mês.
           </p>
           <div className="flex gap-2">
             <Button variant="secondary" onClick={onEdit}>Editar</Button>
@@ -395,7 +407,7 @@ function SpendingCapacity({
               <th className="px-3 py-2 text-right">Sai</th>
               <th className="px-3 py-2 text-right">Resultado do mês</th>
               <th className="px-3 py-2 text-right">Termina com</th>
-              <th className="bg-emerald-50 px-3 py-2 text-right text-emerald-800">Pode gastar a mais</th>
+              <th className="bg-emerald-50 px-3 py-2 text-right text-emerald-800">Livre no mês</th>
             </tr>
           </thead>
           <tbody>
@@ -419,7 +431,12 @@ function SpendingCapacity({
                 <td className={cx('tabular px-3 py-1.5 text-right font-semibold', saldos[i] < reserva ? 'text-rose-700' : 'text-slate-900')}>
                   {formatBRL(saldos[i])}
                 </td>
-                <td className="tabular bg-emerald-50/60 px-3 py-1.5 text-right font-bold text-emerald-700">{formatBRL(cap.livreNoMes[i])}</td>
+                <td className="tabular bg-emerald-50/60 px-3 py-1.5 text-right font-bold text-emerald-700">
+                  {formatBRL(free.livreNoMes[i])}
+                  {resultado(i) > 0 && free.livreNoMes[i] < resultado(i) && (
+                    <span className="block text-xs font-normal text-slate-500">guarda {formatBRL(resultado(i) - free.livreNoMes[i])}</span>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -427,8 +444,8 @@ function SpendingCapacity({
         <div className="space-y-1 border-t border-slate-100 px-3 py-2 text-xs text-slate-500">
           <p><strong>Começa com</strong> + <strong>Entra</strong> − <strong>Sai</strong> = <strong>Termina com</strong> (dinheiro em conta no fim do mês). O <strong>resultado do mês</strong> é só Entra − Sai.</p>
           <p>
-            <strong>Pode gastar a mais</strong> = o menor "Termina com" daquele mês em diante, menos a reserva de {formatBRL(reserva)}.
-            Vale para um gasto extra só naquele mês: os valores não se somam, porque gastar num mês reduz o dinheiro de todos os seguintes.
+            <strong>Livre no mês</strong> = resultado do mês, sem usar o "Começa com". Quando um mês seguinte fecha no negativo, ou a
+            conta está abaixo da reserva de {formatBRL(reserva)}, parte da sobra fica guardada ("guarda").
           </p>
           {estimatedIncome && (
             <p className="text-amber-800">
@@ -483,6 +500,7 @@ export default function Simulator() {
         <ExpenseSimulator
           months={months}
           reserva={data.reserva}
+          saldoAbertura={data.projection.saldoAbertura}
           categories={data.categories}
           form={sim}
           update={update}

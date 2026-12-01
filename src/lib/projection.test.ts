@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Category, CategoryKind, InvestOp, Transaction } from '../db/types';
-import { analyzeCapacity, applySchedule, buildProjection, expenseSchedule } from './projection';
+import { analyzeCapacity, applySchedule, buildProjection, expenseSchedule, freeToSpend } from './projection';
 
 const cat = (id: string, kind: CategoryKind): Category => ({
   id, name: id, kind, order: 0, archived: 0, updatedAt: '', deleted: 0, dirty: 0,
@@ -70,6 +70,28 @@ describe('analyzeCapacity', () => {
     const c = analyzeCapacity([800, -200, 300], 0);
     expect(c.livreNoMes).toEqual([0, 0, 300]);
     expect(c.primeiroNegativo).toBe(1);
+  });
+});
+
+describe('freeToSpend', () => {
+  it('mês que fecha negativo não tem nada livre, mesmo com dinheiro guardado', () => {
+    // Começa com 5163; dez fecha −2137, jan +2780, fev +280.
+    const f = freeToSpend([3026, 5806, 6086], 5163, 500);
+    expect(f.livreNoMes).toEqual([0, 2780, 280]);
+    expect(f.mensalConstante).toBe(0);
+  });
+
+  it('guarda parte da sobra para cobrir um mês negativo à frente', () => {
+    // Mês 0 sobra 2000, mês 1 fecha −1000, mês 2 sobra 500.
+    const f = freeToSpend([3000, 2000, 2500], 1000, 0);
+    expect(f.livreNoMes).toEqual([1000, 0, 500]);
+    expect(f.guardarParaDepois).toEqual([1000, 0, 0]);
+  });
+
+  it('completa a reserva antes de liberar a sobra', () => {
+    const f = freeToSpend([1500, 2500], 1000, 2000);
+    expect(f.completarReserva).toEqual([1000, 500]);
+    expect(f.livreNoMes).toEqual([0, 500]);
   });
 });
 

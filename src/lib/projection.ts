@@ -179,6 +179,38 @@ export function analyzeCapacity(saldos: number[], reserva: number): Capacity {
   };
 }
 
+export interface FreeToSpend {
+  /** Sobra do próprio mês que pode ser gasta sem usar o dinheiro com que o mês começa. */
+  livreNoMes: number[];
+  /** Quanto da sobra do mês precisa ficar guardada para cobrir meses seguintes que fecham no negativo. */
+  guardarParaDepois: number[];
+  /** Quanto da sobra do mês precisa ficar guardada para completar a reserva mínima. */
+  completarReserva: number[];
+  /** Valor fixo que pode sair todos os meses sem que o dinheiro em conta caia abaixo do inicial (ou da reserva). */
+  mensalConstante: number;
+}
+
+/**
+ * Dinheiro realmente livre em cada mês: a sobra do mês (renda − despesas), sem tocar no que já estava em conta
+ * no início dele, descontando o que precisa ficar guardado para os meses seguintes e para a reserva mínima.
+ */
+export function freeToSpend(saldos: number[], saldoAbertura: number, reserva: number): FreeToSpend {
+  const n = saldos.length;
+  const sufMin = Array<number>(n);
+  for (let i = n - 1; i >= 0; i--) sufMin[i] = Math.min(saldos[i], i + 1 < n ? sufMin[i + 1] : Infinity);
+  const opening = (i: number) => (i === 0 ? saldoAbertura : saldos[i - 1]);
+
+  const livreNoMes = sufMin.map((v, i) => Math.max(0, floor2(v - Math.max(opening(i), reserva))));
+  const guardarParaDepois = saldos.map((s, i) => round2(s - sufMin[i]));
+  const completarReserva = saldos.map((_, i) => round2(Math.max(0, reserva - opening(i))));
+
+  const piso = Math.max(saldoAbertura, reserva);
+  let mensal = Infinity;
+  saldos.forEach((s, k) => (mensal = Math.min(mensal, (s - piso) / (k + 1))));
+
+  return { livreNoMes, guardarParaDepois, completarReserva, mensalConstante: n ? Math.max(0, floor2(mensal)) : 0 };
+}
+
 export interface SimulatedExpense {
   amount: number;
   /** Mês do primeiro pagamento (0 = primeiro mês da projeção). */
