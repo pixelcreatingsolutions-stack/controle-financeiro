@@ -352,9 +352,7 @@ function SpendingCapacity({
   const opening = (i: number) => (i === 0 ? saldoAbertura : saldos[i - 1]);
   const saidas = (i: number) => months[i].despesas + paid(i) + months[i].aportes;
   const resultado = (i: number) => saldos[i] - opening(i);
-  const mustSave = (i: number) => Math.max(0, round2(resultado(i) - free.livreNoMes[i]));
   const totalResultado = round2(saldos.length ? saldos[saldos.length - 1] - saldoAbertura : 0);
-  const totalMustSave = round2(months.reduce((s, _, i) => s + mustSave(i), 0));
   const totalFree = round2(free.livreNoMes.reduce((s, v) => s + v, 0));
   const m0 = first;
   const tightIdx = saldos.length ? saldos.indexOf(Math.min(...saldos)) : 0;
@@ -389,13 +387,11 @@ function SpendingCapacity({
                 diferença já sai do dinheiro guardado.
               </p>
             )}
-            <p className="mt-3 rounded-lg bg-sky-50 p-2 text-sm text-sky-900">
-              Em {months.length} meses você precisa guardar <strong className="tabular">{formatBRL(totalMustSave)}</strong>
-              {totalFree > 0 && (
-                <> e ainda pode guardar mais <strong className="tabular">{formatBRL(totalFree)}</strong> se não gastar o livre</>
-              )}
-              .
-            </p>
+            {totalFree > 0 && (
+              <p className="mt-3 rounded-lg bg-emerald-50 p-2 text-sm text-emerald-900">
+                Se não gastar o livre, em {months.length} meses você junta <strong className="tabular">{formatBRL(totalFree)}</strong>.
+              </p>
+            )}
             <p className="mt-3 text-sm text-slate-600">
               Valor fixo livre todo mês: <strong className="tabular text-emerald-700">{formatBRL(free.mensalConstante)}/mês</strong>{' '}
               nos {months.length} meses.
@@ -466,7 +462,6 @@ function SpendingCapacity({
               <th className="px-3 py-2 text-right">Sai</th>
               <th className="px-3 py-2 text-right">Resultado do mês</th>
               <th className="px-3 py-2 text-right">Termina com</th>
-              <th className="bg-sky-50 px-3 py-2 text-right text-sky-800">Precisa guardar</th>
               <th className="bg-emerald-50 px-3 py-2 text-right text-emerald-800">Livre (gastar ou guardar)</th>
             </tr>
           </thead>
@@ -491,7 +486,6 @@ function SpendingCapacity({
                 <td className={cx('tabular px-3 py-1.5 text-right font-semibold', saldos[i] < reserva ? 'text-rose-700' : 'text-slate-900')}>
                   {formatBRL(saldos[i])}
                 </td>
-                <td className="tabular bg-sky-50/60 px-3 py-1.5 text-right font-semibold text-sky-800">{formatBRL(mustSave(i))}</td>
                 <td className="tabular bg-emerald-50/60 px-3 py-1.5 text-right font-bold text-emerald-700">{formatBRL(free.livreNoMes[i])}</td>
               </tr>
             ))}
@@ -503,7 +497,6 @@ function SpendingCapacity({
                 {formatBRL(totalResultado)}
               </td>
               <td />
-              <td className="tabular bg-sky-50 px-3 py-2 text-right text-sky-800">{formatBRL(totalMustSave)}</td>
               <td className="tabular bg-emerald-50 px-3 py-2 text-right text-emerald-700">{formatBRL(totalFree)}</td>
             </tr>
           </tfoot>
@@ -511,9 +504,8 @@ function SpendingCapacity({
         <div className="space-y-1 border-t border-slate-100 px-3 py-2 text-xs text-slate-500">
           <p><strong>Começa com</strong> + <strong>Entra</strong> − <strong>Sai</strong> = <strong>Termina com</strong> (dinheiro em conta no fim do mês). O <strong>resultado do mês</strong> é só Entra − Sai.</p>
           <p>
-            A sobra do mês (resultado positivo) se divide em duas partes. <strong>Precisa guardar</strong> é o que deve ficar na conta
-            para cobrir meses seguintes que fecham no negativo e para completar a reserva de {formatBRL(reserva)}.{' '}
-            <strong>Livre</strong> é o resto: você pode gastar ou guardar também.
+            <strong>Livre</strong> é o que sobra no mês depois de cobrir os meses seguintes que fecham no negativo e de manter a
+            reserva de {formatBRL(reserva)}: você pode gastar ou guardar.
           </p>
           {estimatedIncome && (
             <p className="text-amber-800">
