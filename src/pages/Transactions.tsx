@@ -66,11 +66,20 @@ export default function Transactions() {
     return { renda, despesas };
   }, [filtered, catById]);
 
-  const groups = useMemo(() => {
-    const map = new Map<string, Transaction[]>();
-    for (const t of filtered) map.set(t.date, [...(map.get(t.date) ?? []), t]);
-    return [...map.entries()];
-  }, [filtered]);
+  const sections = useMemo(() => {
+    const entradas: Transaction[] = [];
+    const saidas: Transaction[] = [];
+    const semCaixa: Transaction[] = [];
+    for (const t of filtered) {
+      const v = cashEffect(t, catById.get(t.categoryId)?.kind);
+      (v > 0 ? entradas : v < 0 ? saidas : semCaixa).push(t);
+    }
+    return [
+      { key: 'entradas', title: 'Entradas', list: entradas, total: totals.renda, color: 'text-emerald-700' },
+      { key: 'saidas', title: 'Saídas', list: saidas, total: totals.despesas, color: 'text-rose-700' },
+      { key: 'rendimentos', title: 'Rendimentos (não mexem no caixa)', list: semCaixa, total: semCaixa.reduce((s, t) => s + t.amount, 0), color: 'text-sky-700' },
+    ].filter((s) => s.list.length || s.key !== 'rendimentos');
+  }, [filtered, catById, totals]);
 
   const remove = async (t: Transaction) => {
     await deleteTransactions([t.id]);
@@ -148,12 +157,18 @@ export default function Transactions() {
           </Button>
         </EmptyState>
       ) : (
-        <div className="space-y-4">
-          {groups.map(([date, list]) => (
-            <section key={date}>
-              <h3 className="mb-1 px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{formatDateBR(date)}</h3>
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          {sections.map((s) => (
+            <section key={s.key} className={cx(s.key === 'rendimentos' && 'lg:col-span-2')}>
+              <div className="mb-1 flex items-baseline justify-between px-1">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  {s.title} ({s.list.length})
+                </h3>
+                <span className={cx('tabular text-sm font-bold', s.color)}>Total {formatBRL(s.total)}</span>
+              </div>
               <Card className="divide-y divide-slate-100">
-                {list.map((t) => {
+                {!s.list.length && <p className="px-4 py-3 text-sm text-slate-500">Nenhuma {s.title.toLowerCase().replace(/s$/, '')} no período.</p>}
+                {s.list.map((t) => {
                   const c = catById.get(t.categoryId);
                   const effect = cashEffect(t, c?.kind);
                   const sign = effect < 0 ? '-' : '+';
@@ -176,7 +191,7 @@ export default function Transactions() {
                           {t.description || c?.name || 'Sem descrição'}
                         </p>
                         <p className="truncate text-xs text-slate-500">
-                          {c ? `${c.name} · ${group}` : 'Categoria removida'}
+                          {formatDateBR(t.date).slice(0, 5)} · {c ? `${c.name} · ${group}` : 'Categoria removida'}
                         </p>
                       </button>
                       <span className={cx('tabular shrink-0 text-sm font-semibold', color)}>
