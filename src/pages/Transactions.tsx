@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { MonthPicker, YearPicker, usePeriod } from '../components/Period';
 import { TransactionForm } from '../components/TransactionForm';
@@ -11,9 +11,27 @@ import { useCategories, useTransactionsBetween } from '../db/hooks';
 import { deleteTransactions, duplicateTransaction, restoreTransactions } from '../db/repo';
 import { INVEST_OP_LABELS, KIND_LABELS, KINDS, type CategoryKind, type Transaction } from '../db/types';
 import { cashEffect } from '../lib/calc';
-import { defaultDateFor, formatDateBR, monthRange } from '../lib/dates';
+import { defaultDateFor, formatDateBR, monthRange, parseISO } from '../lib/dates';
 import { formatBRL } from '../lib/money';
 import { normalize } from '../io/parseWorkbook';
+
+/** A lista já vem ordenada por data. */
+function byDate(list: Transaction[]) {
+  const groups: { date: string; list: Transaction[] }[] = [];
+  for (const t of list) {
+    const last = groups[groups.length - 1];
+    if (last?.date === t.date) last.list.push(t);
+    else groups.push({ date: t.date, list: [t] });
+  }
+  return groups;
+}
+
+const WEEKDAYS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+
+function weekdayDate(iso: string) {
+  const { year, month0, day } = parseISO(iso);
+  return `${formatDateBR(iso)} · ${WEEKDAYS[new Date(year, month0, day).getDay()]}`;
+}
 
 export default function Transactions() {
   const { year, month0 } = usePeriod();
@@ -168,7 +186,15 @@ export default function Transactions() {
               </div>
               <Card className="divide-y divide-slate-100">
                 {!s.list.length && <p className="px-4 py-3 text-sm text-slate-500">Nenhuma {s.title.toLowerCase().replace(/s$/, '')} no período.</p>}
-                {s.list.map((t) => {
+                {(s.key === 'saidas' ? byDate(s.list) : [{ date: '', list: s.list }]).map((g) => (
+                <Fragment key={g.date || s.key}>
+                {g.date && (
+                  <div className="flex items-baseline justify-between bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600 sm:px-4">
+                    <span>{weekdayDate(g.date)}</span>
+                    <span className="tabular text-rose-700">{formatBRL(g.list.reduce((sum, t) => sum + t.amount, 0))}</span>
+                  </div>
+                )}
+                {g.list.map((t) => {
                   const c = catById.get(t.categoryId);
                   const effect = cashEffect(t, c?.kind);
                   const sign = effect < 0 ? '-' : '+';
@@ -191,7 +217,8 @@ export default function Transactions() {
                           {t.description || c?.name || 'Sem descrição'}
                         </p>
                         <p className="truncate text-xs text-slate-500">
-                          {formatDateBR(t.date).slice(0, 5)} · {c ? `${c.name} · ${group}` : 'Categoria removida'}
+                          {s.key !== 'saidas' && `${formatDateBR(t.date).slice(0, 5)} · `}
+                          {c ? `${c.name} · ${group}` : 'Categoria removida'}
                         </p>
                       </button>
                       <span className={cx('tabular shrink-0 text-sm font-semibold', color)}>
@@ -218,6 +245,8 @@ export default function Transactions() {
                     </div>
                   );
                 })}
+                </Fragment>
+                ))}
               </Card>
             </section>
           ))}
