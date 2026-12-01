@@ -465,7 +465,8 @@ function SpendingCapacity({
               <th className="px-3 py-2 text-right">Resultado do mês</th>
               <th className="px-3 py-2 text-right">Sobra acumulada</th>
               <th className="px-3 py-2 text-right">Termina com</th>
-              <th className="bg-emerald-50 px-3 py-2 text-right text-emerald-800">Livre (gastar ou guardar)</th>
+              <th className="bg-emerald-50 px-3 py-2 text-right text-emerald-800">Livre no mês</th>
+              <th className="bg-emerald-50/50 px-3 py-2 text-right text-emerald-800">Livre acumulado</th>
             </tr>
           </thead>
           <tbody>
@@ -494,9 +495,9 @@ function SpendingCapacity({
                 </td>
                 <td className="tabular bg-emerald-50/60 px-3 py-1.5 text-right font-bold text-emerald-700">
                   {formatBRL(free.livreNoMes[i])}
-                  {i > 0 && livreAcumulado[i] > free.livreNoMes[i] && (
-                    <span className="block text-xs font-medium text-emerald-800/80">{formatBRL(livreAcumulado[i])} acumulado</span>
-                  )}
+                </td>
+                <td className="tabular bg-emerald-50/30 px-3 py-1.5 text-right font-semibold text-emerald-800">
+                  {formatBRL(livreAcumulado[i])}
                 </td>
               </tr>
             ))}
@@ -510,15 +511,16 @@ function SpendingCapacity({
               <td />
               <td />
               <td className="tabular bg-emerald-50 px-3 py-2 text-right text-emerald-700">{formatBRL(totalFree)}</td>
+              <td className="bg-emerald-50/50" />
             </tr>
           </tfoot>
         </table>
         <div className="space-y-1 border-t border-slate-100 px-3 py-2 text-xs text-slate-500">
           <p><strong>Começa com</strong> + <strong>Entra</strong> − <strong>Sai</strong> = <strong>Termina com</strong> (dinheiro em conta no fim do mês). O <strong>resultado do mês</strong> é só Entra − Sai, e a <strong>sobra acumulada</strong> soma os resultados desde o primeiro mês.</p>
           <p>
-            <strong>Livre</strong> é o que sobra no mês depois de cobrir os meses seguintes que fecham no negativo e de manter a
-            reserva de {formatBRL(reserva)}: você pode gastar ou guardar. O que você não gastar passa para o mês seguinte e
-            aparece como <strong>acumulado</strong>.
+            <strong>Livre no mês</strong> é o que sobra só naquele mês depois de cobrir os meses seguintes que fecham no negativo e
+            de manter a reserva de {formatBRL(reserva)}: você pode gastar ou guardar. <strong>Livre acumulado</strong> soma o livre
+            dos meses anteriores que você não gastou.
           </p>
           {estimatedIncome && (
             <p className="text-amber-800">
