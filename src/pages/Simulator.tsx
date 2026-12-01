@@ -353,6 +353,7 @@ function SpendingCapacity({
   const saidas = (i: number) => months[i].despesas + paid(i) + months[i].aportes;
   const resultado = (i: number) => saldos[i] - opening(i);
   const acumulado = (i: number) => round2(saldos[i] - saldoAbertura);
+  const livreAcumulado = free.livreNoMes.reduce<number[]>((acc, v, i) => [...acc, round2((acc[i - 1] ?? 0) + v)], []);
   const totalResultado = round2(saldos.length ? saldos[saldos.length - 1] - saldoAbertura : 0);
   const totalFree = round2(free.livreNoMes.reduce((s, v) => s + v, 0));
   const m0 = first;
@@ -491,7 +492,12 @@ function SpendingCapacity({
                 <td className={cx('tabular px-3 py-1.5 text-right font-semibold', saldos[i] < reserva ? 'text-rose-700' : 'text-slate-900')}>
                   {formatBRL(saldos[i])}
                 </td>
-                <td className="tabular bg-emerald-50/60 px-3 py-1.5 text-right font-bold text-emerald-700">{formatBRL(free.livreNoMes[i])}</td>
+                <td className="tabular bg-emerald-50/60 px-3 py-1.5 text-right font-bold text-emerald-700">
+                  {formatBRL(free.livreNoMes[i])}
+                  {i > 0 && livreAcumulado[i] > free.livreNoMes[i] && (
+                    <span className="block text-xs font-medium text-emerald-800/80">{formatBRL(livreAcumulado[i])} acumulado</span>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -511,7 +517,8 @@ function SpendingCapacity({
           <p><strong>Começa com</strong> + <strong>Entra</strong> − <strong>Sai</strong> = <strong>Termina com</strong> (dinheiro em conta no fim do mês). O <strong>resultado do mês</strong> é só Entra − Sai, e a <strong>sobra acumulada</strong> soma os resultados desde o primeiro mês.</p>
           <p>
             <strong>Livre</strong> é o que sobra no mês depois de cobrir os meses seguintes que fecham no negativo e de manter a
-            reserva de {formatBRL(reserva)}: você pode gastar ou guardar.
+            reserva de {formatBRL(reserva)}: você pode gastar ou guardar. O que você não gastar passa para o mês seguinte e
+            aparece como <strong>acumulado</strong>.
           </p>
           {estimatedIncome && (
             <p className="text-amber-800">
