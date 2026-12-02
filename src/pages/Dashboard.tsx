@@ -207,7 +207,7 @@ export default function Dashboard() {
         type="button"
         aria-label="Novo lançamento"
         onClick={() => setFormOpen(true)}
-        className="fixed bottom-20 right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-600 text-white shadow-lg md:hidden"
+        className="fixed bottom-28 right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-600 text-white shadow-lg md:hidden"
       >
         <PlusIcon />
       </button>

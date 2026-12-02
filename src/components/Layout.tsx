@@ -113,12 +113,12 @@ export function Layout() {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 pb-28 md:px-8 md:pb-10">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 pb-36 md:px-8 md:pb-10">
           <Outlet />
         </main>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-slate-200 bg-white pb-[calc(env(safe-area-inset-bottom)+2rem)] md:hidden">
         {MOBILE_NAV.map(({ to, short, Icon, end }) => (
           <NavLink
             key={to}
