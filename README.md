@@ -37,29 +37,24 @@ Sem as variáveis do Supabase, o app roda no **modo local**: sem login, com os d
 1. Crie um projeto em [supabase.com](https://supabase.com).
 2. No painel, abra **SQL Editor**, cole o conteúdo de [`supabase/schema.sql`](supabase/schema.sql) e clique em **Run**. Isso cria as tabelas e as regras de segurança: cada usuário só vê os próprios dados.
 3. Em **Authentication > URL Configuration**, defina:
-   - **Site URL**: `https://germanscontrol.netlify.app/`
-   - **Redirect URLs**: `https://germanscontrol.netlify.app/` e `http://localhost:5173/`
+   - **Site URL**: `https://pixelcreatingsolutions-stack.github.io/controle-financeiro/`
+   - **Redirect URLs**: `https://pixelcreatingsolutions-stack.github.io/controle-financeiro/` e `http://localhost:5173/`
 4. Em **Project Settings > API**, copie a **Project URL** e a chave **anon public**.
 5. Para rodar no computador, copie `.env.example` para `.env` e preencha as duas variáveis.
 
-## Publicar no GitHub Pages
+## Publicar no GitHub Pages (gratuito)
 
-O workflow [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) testa, gera e publica o site quando disparado manualmente em **Actions > Deploy no GitHub Pages > Run workflow** (a publicação automática fica com o Netlify).
+Cada `push` na `main` publica o site automaticamente pelo workflow [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml).
 
-1. No repositório do GitHub, abra **Settings > Pages** e, em **Source**, escolha **GitHub Actions**.
-2. Em **Settings > Secrets and variables > Actions**, crie os segredos `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` com os valores do passo 4 acima. Sem eles, o site publicado funciona no modo local.
-3. Rode novamente o workflow em **Actions > Deploy no GitHub Pages > Run workflow**.
+1. No repositório, abra **Settings > Pages** e, em **Source**, escolha **GitHub Actions**.
+2. Em **Settings > Secrets and variables > Actions**, crie os segredos `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` com os valores do passo 4 acima. Sem eles, o site funciona só no modo local (sem login).
+3. Faça um `push` na `main` ou rode o workflow em **Actions > Deploy no GitHub Pages > Run workflow**.
 
-O endereço fica `https://germanscontrol.netlify.app/`.
+O endereço fica:
 
-## Publicar no Netlify
+`https://pixelcreatingsolutions-stack.github.io/controle-financeiro/`
 
-A configuração está em [`netlify.toml`](netlify.toml).
-
-- **Pelo GitHub**: em [app.netlify.com](https://app.netlify.com), clique em **Add new site > Import an existing project**, escolha o repositório e confirme. Cada `push` na `main` publica de novo.
-- **Sem GitHub**: rode `npm run build` e arraste a pasta `dist` para [app.netlify.com/drop](https://app.netlify.com/drop).
-
-Para a sincronização, crie as variáveis `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` em **Site configuration > Environment variables** e publique de novo. No Supabase, adicione o endereço do Netlify (`https://SEU-SITE.netlify.app/`) em **Site URL** e **Redirect URLs**. Arrastando a pasta `dist`, as variáveis precisam estar no `.env` antes do `npm run build`.
+No Supabase, use esse mesmo endereço em **Site URL** e **Redirect URLs** (passo 3 acima).
 
 ## Primeiro uso
 
