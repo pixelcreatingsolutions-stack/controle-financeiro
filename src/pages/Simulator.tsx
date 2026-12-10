@@ -380,18 +380,29 @@ function SpendingCapacity({
     );
   };
   const carteira = (i: number) => round2(saldos[i] + aPagarAte(i));
-  // Livre = sobra real do mês (resultado). Só desconta o que falta para completar a reserva, se houver.
-  // Não segura dinheiro para meses futuros — isso era o que deixava o livre menor que o resultado.
+  // Livre no mês = sobra real (resultado), só descontando o que falta para a reserva mínima.
   const livreDoMes = (i: number) => {
     const r = round2(resultado(i));
     if (r < 0) return r;
     return Math.max(0, round2(r - free.completarReserva[i]));
   };
+  // Livre acumulado = livre que sobra depois de reservar o que os meses seguintes (negativos) vão precisar.
+  const livreParaAcumular = (i: number) => {
+    const r = round2(resultado(i));
+    if (r < 0) return r;
+    return free.livreNoMes[i];
+  };
+  const reservadoNoMes = (i: number) => {
+    if (resultado(i) <= 0) return 0;
+    return Math.max(0, round2(livreDoMes(i) - free.livreNoMes[i]));
+  };
   const livreAcumulado = months.map((_, i) =>
-    round2(months.slice(0, i + 1).reduce((s, __, j) => s + livreDoMes(j), 0)),
+    round2(months.slice(0, i + 1).reduce((s, __, j) => s + livreParaAcumular(j), 0)),
   );
   const totalResultado = round2(saldos.length ? saldos[saldos.length - 1] - saldoAbertura : 0);
+  const totalLivreMes = round2(months.reduce((s, _, i) => s + livreDoMes(i), 0));
   const totalFree = livreAcumulado[livreAcumulado.length - 1] ?? 0;
+  const totalReservado = round2(months.reduce((s, _, i) => s + reservadoNoMes(i), 0));
   const m0 = first;
   const livreAgora = livreDoMes(0);
   const livreAntesSim = schedule
@@ -436,7 +447,11 @@ function SpendingCapacity({
             )}
             {totalFree > 0 && (
               <p className="mt-3 rounded-lg bg-emerald-50 p-2 text-sm text-emerald-900">
-                Se não gastar o livre, em {months.length} meses você junta <strong className="tabular">{formatBRL(totalFree)}</strong> (já descontando os meses no negativo).
+                Livre acumulado no período: <strong className="tabular">{formatBRL(totalFree)}</strong>
+                {totalReservado > 0 && (
+                  <> (já reservando <strong className="tabular">{formatBRL(totalReservado)}</strong> para meses no negativo)</>
+                )}
+                .
               </p>
             )}
             {totalFree < 0 && (
@@ -444,10 +459,10 @@ function SpendingCapacity({
                 Nos {months.length} meses o livre acumulado fecha em <strong className="tabular">{formatBRL(totalFree)}</strong>: os meses no negativo consomem mais do que a sobra livre.
               </p>
             )}
-            {free.guardarParaDepois[0] > 0 && resultado(0) > 0 && (
+            {reservadoNoMes(0) > 0 && (
               <p className="mt-3 text-xs text-amber-800">
-                Aviso: nos meses seguintes a projeção gasta {formatBRL(free.guardarParaDepois[0])} a mais do que entra. Se gastar
-                todo o livre de {m0.label} agora, esse valor vai sair do que já está em conta.
+                Em {m0.label}, de {formatBRL(livreAgora)} de sobra, {formatBRL(reservadoNoMes(0))} ficam reservados para cobrir
+                meses seguintes no negativo. O livre acumulado considera isso: {formatBRL(livreAcumulado[0] ?? 0)}.
               </p>
             )}
             {(cap.livreNoMes[0] ?? 0) > Math.max(0, livreAgora) && reserva > 0 && (
@@ -555,6 +570,11 @@ function SpendingCapacity({
                   )}
                 >
                   {formatBRL(livreAcumulado[i])}
+                  {reservadoNoMes(i) > 0 && (
+                    <span className="block text-xs font-medium text-amber-700">
+                      reserva {formatBRL(reservadoNoMes(i))}
+                    </span>
+                  )}
                 </td>
               </tr>
             ))}
@@ -570,10 +590,10 @@ function SpendingCapacity({
               <td
                 className={cx(
                   'tabular bg-emerald-50 px-3 py-2 text-right',
-                  totalFree < 0 ? 'text-rose-700' : 'text-emerald-700',
+                  totalLivreMes < 0 ? 'text-rose-700' : 'text-emerald-700',
                 )}
               >
-                {formatBRL(totalFree)}
+                {formatBRL(totalLivreMes)}
               </td>
               <td
                 className={cx(
@@ -582,6 +602,9 @@ function SpendingCapacity({
                 )}
               >
                 {formatBRL(totalFree)}
+                {totalReservado > 0 && (
+                  <span className="block text-xs font-medium text-amber-700">reserva {formatBRL(totalReservado)}</span>
+                )}
               </td>
             </tr>
           </tfoot>
@@ -597,8 +620,9 @@ function SpendingCapacity({
           </p>
           <p>
             <strong>Livre no mês</strong> é a sobra real do mês (renda − despesas
-            {reserva > 0 ? `, menos o que falta para a reserva de ${formatBRL(reserva)}` : ''}). Se o mês fecha no negativo,
-            aparece o déficit. <strong>Livre acumulado</strong> soma o livre e desconta esses déficits mês a mês.
+            {reserva > 0 ? `, menos o que falta para a reserva de ${formatBRL(reserva)}` : ''}).{' '}
+            <strong>Livre acumulado</strong> soma só o que sobra depois de reservar o necessário para os meses seguintes que
+            fecham no negativo; a linha “reserva” mostra quanto da sobra daquele mês ficou guardado para isso.
           </p>
           {estimatedIncome && (
             <p className="text-amber-800">
