@@ -353,9 +353,13 @@ function SpendingCapacity({
   const saidas = (i: number) => months[i].despesas + paid(i) + months[i].aportes;
   const resultado = (i: number) => saldos[i] - opening(i);
   const acumulado = (i: number) => round2(saldos[i] - saldoAbertura);
-  const livreAcumulado = free.livreNoMes.reduce<number[]>((acc, v, i) => [...acc, round2((acc[i - 1] ?? 0) + v)], []);
+  // Mês negativo: o déficit entra no acumulado (antes ficava em 0 e não descontava).
+  const livreDoMes = (i: number) => (resultado(i) < 0 ? round2(resultado(i)) : free.livreNoMes[i]);
+  const livreAcumulado = months.map((_, i) =>
+    round2(months.slice(0, i + 1).reduce((s, __, j) => s + livreDoMes(j), 0)),
+  );
   const totalResultado = round2(saldos.length ? saldos[saldos.length - 1] - saldoAbertura : 0);
-  const totalFree = round2(free.livreNoMes.reduce((s, v) => s + v, 0));
+  const totalFree = livreAcumulado[livreAcumulado.length - 1] ?? 0;
   const m0 = first;
   const tightIdx = saldos.length ? saldos.indexOf(Math.min(...saldos)) : 0;
 
@@ -391,7 +395,12 @@ function SpendingCapacity({
             )}
             {totalFree > 0 && (
               <p className="mt-3 rounded-lg bg-emerald-50 p-2 text-sm text-emerald-900">
-                Se não gastar o livre, em {months.length} meses você junta <strong className="tabular">{formatBRL(totalFree)}</strong>.
+                Se não gastar o livre, em {months.length} meses você junta <strong className="tabular">{formatBRL(totalFree)}</strong> (já descontando os meses no negativo).
+              </p>
+            )}
+            {totalFree < 0 && (
+              <p className="mt-3 rounded-lg bg-rose-50 p-2 text-sm text-rose-900">
+                Nos {months.length} meses o livre acumulado fecha em <strong className="tabular">{formatBRL(totalFree)}</strong>: os meses no negativo consomem mais do que a sobra livre.
               </p>
             )}
             <p className="mt-3 text-sm text-slate-600">
@@ -493,10 +502,20 @@ function SpendingCapacity({
                 <td className={cx('tabular px-3 py-1.5 text-right font-semibold', saldos[i] < reserva ? 'text-rose-700' : 'text-slate-900')}>
                   {formatBRL(saldos[i])}
                 </td>
-                <td className="tabular bg-emerald-50/60 px-3 py-1.5 text-right font-bold text-emerald-700">
-                  {formatBRL(free.livreNoMes[i])}
+                <td
+                  className={cx(
+                    'tabular bg-emerald-50/60 px-3 py-1.5 text-right font-bold',
+                    livreDoMes(i) < 0 ? 'text-rose-700' : 'text-emerald-700',
+                  )}
+                >
+                  {formatBRL(livreDoMes(i))}
                 </td>
-                <td className="tabular bg-emerald-50/30 px-3 py-1.5 text-right font-semibold text-emerald-800">
+                <td
+                  className={cx(
+                    'tabular bg-emerald-50/30 px-3 py-1.5 text-right font-semibold',
+                    livreAcumulado[i] < 0 ? 'text-rose-700' : 'text-emerald-800',
+                  )}
+                >
                   {formatBRL(livreAcumulado[i])}
                 </td>
               </tr>
@@ -510,17 +529,31 @@ function SpendingCapacity({
               </td>
               <td />
               <td />
-              <td className="tabular bg-emerald-50 px-3 py-2 text-right text-emerald-700">{formatBRL(totalFree)}</td>
-              <td className="bg-emerald-50/50" />
+              <td
+                className={cx(
+                  'tabular bg-emerald-50 px-3 py-2 text-right',
+                  totalFree < 0 ? 'text-rose-700' : 'text-emerald-700',
+                )}
+              >
+                {formatBRL(totalFree)}
+              </td>
+              <td
+                className={cx(
+                  'tabular bg-emerald-50/50 px-3 py-2 text-right',
+                  totalFree < 0 ? 'text-rose-700' : 'text-emerald-800',
+                )}
+              >
+                {formatBRL(totalFree)}
+              </td>
             </tr>
           </tfoot>
         </table>
         <div className="space-y-1 border-t border-slate-100 px-3 py-2 text-xs text-slate-500">
           <p><strong>Começa com</strong> + <strong>Entra</strong> − <strong>Sai</strong> = <strong>Termina com</strong> (dinheiro em conta no fim do mês). O <strong>resultado do mês</strong> é só Entra − Sai, e a <strong>sobra acumulada</strong> soma os resultados desde o primeiro mês.</p>
           <p>
-            <strong>Livre no mês</strong> é o que sobra só naquele mês depois de cobrir os meses seguintes que fecham no negativo e
-            de manter a reserva de {formatBRL(reserva)}: você pode gastar ou guardar. <strong>Livre acumulado</strong> soma o livre
-            dos meses anteriores que você não gastou.
+            <strong>Livre no mês</strong> é o que sobra só naquele mês depois de cobrir a reserva de {formatBRL(reserva)} e o que
+            os meses seguintes precisam. Se o mês fecha no negativo, aparece o déficit. <strong>Livre acumulado</strong> soma o
+            livre e desconta esses déficits mês a mês.
           </p>
           {estimatedIncome && (
             <p className="text-amber-800">
