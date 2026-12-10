@@ -4,13 +4,15 @@ import * as XLSX from 'xlsx';
 import { guessYear, parseWorkbook } from './parseWorkbook';
 
 const file = new URL('../../Gastos.xlsx', import.meta.url);
+const hasLocalXlsx = existsSync(file);
 
-describe.skipIf(!existsSync(file))('parseWorkbook com Gastos.xlsx', () => {
-  const wb = XLSX.read(readFileSync(file), { cellDates: true });
-  const rows = parseWorkbook(wb);
-  const find = (name: string) => rows.find((r) => r.name.trim() === name);
+describe.skipIf(!hasLocalXlsx)('parseWorkbook com Gastos.xlsx', () => {
+  // Ler dentro de cada teste: o corpo do describe roda na coleta mesmo com skipIf.
+  const load = () => parseWorkbook(XLSX.read(readFileSync(file), { cellDates: true }));
+  const find = (name: string) => load().find((r) => r.name.trim() === name);
 
   it('lê renda, despesas e grupos', () => {
+    const rows = load();
     expect(find('Salário')).toMatchObject({ kind: 'renda' });
     expect(find('Salário')!.values[0]).toBe(5000);
     expect(find('Água')).toMatchObject({ kind: 'fixa' });
@@ -24,7 +26,7 @@ describe.skipIf(!existsSync(file))('parseWorkbook com Gastos.xlsx', () => {
   });
 
   it('descobre o ano', () => {
-    expect(guessYear(wb)).toBe(2025);
+    expect(guessYear(XLSX.read(readFileSync(file), { cellDates: true }))).toBe(2025);
   });
 });
 
