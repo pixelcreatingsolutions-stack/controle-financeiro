@@ -87,10 +87,22 @@ function ExpenseSimulator({
     const after = applySchedule(base, schedule);
     const capBefore = analyzeCapacity(base, reserva);
     const capAfter = analyzeCapacity(after, reserva);
-    const freeBefore = freeToSpend(base, saldoAbertura, reserva);
-    const freeAfter = freeToSpend(after, saldoAbertura, reserva);
+    const livreMes = (saldos: number[]) => {
+      const r = round2(saldos[0] - saldoAbertura);
+      if (r < 0) return r;
+      return Math.max(0, round2(r - Math.max(0, reserva - saldoAbertura)));
+    };
     const minAfter = Math.min(...after);
-    return { schedule, after, capBefore, capAfter, freeBefore, freeAfter, minAfter, minIdx: after.indexOf(minAfter) };
+    return {
+      schedule,
+      after,
+      capBefore,
+      capAfter,
+      livreBefore: livreMes(base),
+      livreAfter: livreMes(after),
+      minAfter,
+      minIdx: after.indexOf(minAfter),
+    };
   }, [schedule, months, reserva, saldoAbertura]);
 
   const expenseCats = categories.filter((c) => EXPENSE_KINDS.includes(c.kind) && !c.archived);
@@ -226,7 +238,7 @@ function ExpenseSimulator({
             <Card className="p-3">
               <p className="text-xs text-slate-500">Livre para gastar em {months[0]?.label}</p>
               <p className="tabular text-sm font-semibold">
-                {formatBRL(result.freeBefore.livreNoMes[0] ?? 0)} → {formatBRL(result.freeAfter.livreNoMes[0] ?? 0)}
+                {formatBRL(result.livreBefore)} → {formatBRL(result.livreAfter)}
               </p>
             </Card>
           </div>
@@ -343,7 +355,6 @@ function SpendingCapacity({
   const saldos = schedule ? applySchedule(base, schedule) : base;
   const cap = analyzeCapacity(saldos, reserva);
   const free = freeToSpend(saldos, saldoAbertura, reserva);
-  const freeBefore = schedule ? freeToSpend(base, saldoAbertura, reserva) : null;
   const first = months[0];
   const paid = (i: number) => schedule?.[i] ?? 0;
 
@@ -353,15 +364,27 @@ function SpendingCapacity({
   const saidas = (i: number) => months[i].despesas + paid(i) + months[i].aportes;
   const resultado = (i: number) => saldos[i] - opening(i);
   const acumulado = (i: number) => round2(saldos[i] - saldoAbertura);
-  // Mês negativo: o déficit entra no acumulado (antes ficava em 0 e não descontava).
-  const livreDoMes = (i: number) => (resultado(i) < 0 ? round2(resultado(i)) : free.livreNoMes[i]);
+  // Livre = sobra real do mês (resultado). Só desconta o que falta para completar a reserva, se houver.
+  // Não segura dinheiro para meses futuros — isso era o que deixava o livre menor que o resultado.
+  const livreDoMes = (i: number) => {
+    const r = round2(resultado(i));
+    if (r < 0) return r;
+    return Math.max(0, round2(r - free.completarReserva[i]));
+  };
   const livreAcumulado = months.map((_, i) =>
     round2(months.slice(0, i + 1).reduce((s, __, j) => s + livreDoMes(j), 0)),
   );
   const totalResultado = round2(saldos.length ? saldos[saldos.length - 1] - saldoAbertura : 0);
   const totalFree = livreAcumulado[livreAcumulado.length - 1] ?? 0;
   const m0 = first;
-  const tightIdx = saldos.length ? saldos.indexOf(Math.min(...saldos)) : 0;
+  const livreAgora = livreDoMes(0);
+  const livreAntesSim = schedule
+    ? (() => {
+        const r = round2(base[0] - saldoAbertura);
+        if (r < 0) return r;
+        return Math.max(0, round2(r - Math.max(0, reserva - saldoAbertura)));
+      })()
+    : null;
 
   const Step = ({ label, value, sign, strong, hint }: { label: string; value: number; sign?: '+' | '−' | '='; strong?: boolean; hint?: string }) => (
     <div className={cx('flex items-baseline justify-between gap-3 py-1', strong && 'border-t border-slate-200 pt-2 font-semibold')}>
@@ -382,15 +405,17 @@ function SpendingCapacity({
         <Card className="grid gap-4 p-4 md:grid-cols-2">
           <div>
             <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Livre para gastar em {m0.label}</p>
-            <p className="tabular mt-1 text-3xl font-bold text-emerald-700">{formatBRL(free.livreNoMes[0] ?? 0)}</p>
+            <p className={cx('tabular mt-1 text-3xl font-bold', livreAgora < 0 ? 'text-rose-700' : 'text-emerald-700')}>
+              {formatBRL(livreAgora)}
+            </p>
             <p className="mt-2 text-sm text-slate-600">
-              O que sobra da renda do mês depois das despesas previstas, sem mexer nos {formatBRL(saldoAbertura)} que você já
-              tem em conta e sem faltar dinheiro nos meses seguintes.
+              O que sobra da renda do mês depois das despesas previstas
+              {reserva > 0 ? `, já deixando a reserva mínima de ${formatBRL(reserva)}` : ''}.
             </p>
             {resultado(0) < 0 && (
               <p className="mt-3 rounded-lg bg-rose-50 p-2 text-xs text-rose-900">
-                Em {m0.label} você gasta {formatBRL(-resultado(0))} a mais do que ganha, então não sobra nada livre. Essa
-                diferença já sai do dinheiro guardado.
+                Em {m0.label} você gasta {formatBRL(-resultado(0))} a mais do que ganha, então o livre fica negativo. Essa
+                diferença sai do dinheiro que já estava em conta.
               </p>
             )}
             {totalFree > 0 && (
@@ -403,11 +428,13 @@ function SpendingCapacity({
                 Nos {months.length} meses o livre acumulado fecha em <strong className="tabular">{formatBRL(totalFree)}</strong>: os meses no negativo consomem mais do que a sobra livre.
               </p>
             )}
-            <p className="mt-3 text-sm text-slate-600">
-              Valor fixo livre todo mês: <strong className="tabular text-emerald-700">{formatBRL(free.mensalConstante)}/mês</strong>{' '}
-              nos {months.length} meses.
-            </p>
-            {(cap.livreNoMes[0] ?? 0) > (free.livreNoMes[0] ?? 0) && (
+            {free.guardarParaDepois[0] > 0 && resultado(0) > 0 && (
+              <p className="mt-3 text-xs text-amber-800">
+                Aviso: nos meses seguintes a projeção gasta {formatBRL(free.guardarParaDepois[0])} a mais do que entra. Se gastar
+                todo o livre de {m0.label} agora, esse valor vai sair do que já está em conta.
+              </p>
+            )}
+            {(cap.livreNoMes[0] ?? 0) > Math.max(0, livreAgora) && reserva > 0 && (
               <p className="mt-3 text-xs text-slate-500">
                 Usando também o dinheiro guardado, daria para gastar até {formatBRL(cap.livreNoMes[0])} em {m0.label} sem a conta
                 ficar abaixo da reserva mínima, mas isso diminui o que você tem guardado.
@@ -420,32 +447,24 @@ function SpendingCapacity({
             <Step sign="+" label="Renda prevista" value={m0.renda} hint={m0.rendaEstimada > 0 ? `${formatBRL(m0.rendaEstimada)} é estimativa` : undefined} />
             <Step sign="−" label="Despesas previstas" value={m0.despesas + paid(0)} hint={paid(0) > 0 ? `inclui ${formatBRL(paid(0))} do gasto simulado` : undefined} />
             {m0.aportes !== 0 && <Step sign="−" label="Investimentos (aportes − resgates)" value={m0.aportes} />}
-            <Step sign="=" label={`Sobra do mês`} value={resultado(0)} strong />
-            {free.guardarParaDepois[0] > 0 && resultado(0) > 0 && (
-              <Step
-                sign="−"
-                label="Guardar para os meses negativos"
-                value={Math.min(free.guardarParaDepois[0], resultado(0))}
-                hint={`Meses seguintes, até ${months[tightIdx].label}, gastam mais do que ganham e vão precisar desse dinheiro`}
-              />
-            )}
+            <Step sign="=" label="Sobra do mês" value={resultado(0)} strong />
             {free.completarReserva[0] > 0 && resultado(0) > 0 && (
               <Step sign="−" label="Completar a reserva mínima" value={free.completarReserva[0]} hint={`Reserva de ${formatBRL(reserva)} em Ajustes`} />
             )}
-            <Step sign="=" label="Livre para gastar" value={free.livreNoMes[0] ?? 0} strong />
+            <Step sign="=" label="Livre para gastar" value={livreAgora} strong />
             <p className="mt-2 text-xs text-slate-400">
               Dinheiro em conta no início de {m0.label}: {formatBRL(saldoAbertura)} (saldo inicial de {formatBRL(saldoInicial)} +
-              tudo que entrou e saiu antes). Esse valor fica protegido.
+              tudo que entrou e saiu antes).
             </p>
           </div>
         </Card>
       )}
 
-      {schedule && freeBefore && (
+      {schedule && livreAntesSim != null && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
           <p>
             Considerando o gasto simulado de <strong>{summary}</strong>. Sem ele, ficariam livres{' '}
-            {formatBRL(freeBefore.livreNoMes[0] ?? 0)} em {first?.label} ou {formatBRL(freeBefore.mensalConstante)}/mês.
+            {formatBRL(livreAntesSim)} em {first?.label}.
           </p>
           <div className="flex gap-2">
             <Button variant="secondary" onClick={onEdit}>Editar</Button>
@@ -551,9 +570,9 @@ function SpendingCapacity({
         <div className="space-y-1 border-t border-slate-100 px-3 py-2 text-xs text-slate-500">
           <p><strong>Começa com</strong> + <strong>Entra</strong> − <strong>Sai</strong> = <strong>Termina com</strong> (dinheiro em conta no fim do mês). O <strong>resultado do mês</strong> é só Entra − Sai, e a <strong>sobra acumulada</strong> soma os resultados desde o primeiro mês.</p>
           <p>
-            <strong>Livre no mês</strong> é o que sobra só naquele mês depois de cobrir a reserva de {formatBRL(reserva)} e o que
-            os meses seguintes precisam. Se o mês fecha no negativo, aparece o déficit. <strong>Livre acumulado</strong> soma o
-            livre e desconta esses déficits mês a mês.
+            <strong>Livre no mês</strong> é a sobra real do mês (renda − despesas
+            {reserva > 0 ? `, menos o que falta para a reserva de ${formatBRL(reserva)}` : ''}). Se o mês fecha no negativo,
+            aparece o déficit. <strong>Livre acumulado</strong> soma o livre e desconta esses déficits mês a mês.
           </p>
           {estimatedIncome && (
             <p className="text-amber-800">
