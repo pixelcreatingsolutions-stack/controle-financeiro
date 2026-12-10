@@ -379,6 +379,15 @@ function SpendingCapacity({
       }, 0),
     );
   };
+  const aPagarNoMes = (i: number) => {
+    const [ini, fim] = monthRange(months[i].year, months[i].month0);
+    return round2(
+      transactions.reduce((s, t) => {
+        if (t.paid !== 0 || t.date < ini || t.date > fim || !expenseIds.has(t.categoryId)) return s;
+        return s + t.amount;
+      }, 0),
+    );
+  };
   const carteira = (i: number) => round2(saldos[i] + aPagarAte(i));
   // Livre no mês = sobra real (resultado), só descontando o que falta para a reserva mínima.
   const livreDoMes = (i: number) => {
@@ -551,8 +560,8 @@ function SpendingCapacity({
                 </td>
                 <td className={cx('tabular bg-sky-50/60 px-3 py-1.5 text-right font-semibold', carteira(i) < 0 ? 'text-rose-700' : 'text-sky-900')}>
                   {formatBRL(carteira(i))}
-                  {aPagarAte(i) > 0 && (
-                    <span className="block text-xs font-medium text-amber-700">+{formatBRL(aPagarAte(i))} a pagar</span>
+                  {aPagarNoMes(i) > 0 && (
+                    <span className="block text-xs font-medium text-amber-700">{formatBRL(aPagarNoMes(i))} a pagar no mês</span>
                   )}
                 </td>
                 <td
@@ -615,8 +624,8 @@ function SpendingCapacity({
             contábil no fim do mês). O <strong>resultado do mês</strong> é só Entra − Sai.
           </p>
           <p>
-            <strong>Carteira</strong> é o dinheiro que de fato está na conta: o saldo do mês mais as despesas ainda não
-            pagas (marcadas em Contas a pagar). Quando você paga uma conta, a carteira e o “Termina com” ficam iguais.
+            <strong>Carteira</strong> é o dinheiro que de fato está na conta: o saldo do mês mais todas as despesas ainda
+            não pagas até aquele mês. A linha “a pagar no mês” mostra só o total em aberto daquele mês.
           </p>
           <p>
             <strong>Livre no mês</strong> é a sobra real do mês (renda − despesas
