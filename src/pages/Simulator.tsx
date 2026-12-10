@@ -5,8 +5,8 @@ import { useToast } from '../components/Toast';
 import { Button, Card, Field, Input, PageHeader, Select, cx } from '../components/ui';
 import { createTransaction, updateSettings } from '../db/repo';
 import { round2 } from '../lib/calc';
-import { EXPENSE_KINDS, KIND_LABELS, type Category } from '../db/types';
-import { toISODate } from '../lib/dates';
+import { EXPENSE_KINDS, KIND_LABELS, type Category, type Transaction } from '../db/types';
+import { monthRange, toISODate } from '../lib/dates';
 import { amountToInput, formatBRL, parseAmount } from '../lib/money';
 import { analyzeCapacity, applySchedule, expenseSchedule, freeToSpend, type ProjectionMonth } from '../lib/projection';
 import { useProjection } from '../lib/useProjection';
@@ -340,7 +340,7 @@ function OpeningBalance({ label, saldoAbertura, saldoInicial }: { label: string;
 }
 
 function SpendingCapacity({
-  months, reserva, saldoAbertura, saldoInicial, schedule, summary, onClear, onEdit,
+  months, reserva, saldoAbertura, saldoInicial, schedule, summary, onClear, onEdit, categories, transactions,
 }: {
   months: ProjectionMonth[];
   reserva: number;
@@ -350,6 +350,8 @@ function SpendingCapacity({
   summary: string;
   onClear: () => void;
   onEdit: () => void;
+  categories: Category[];
+  transactions: Transaction[];
 }) {
   const base = months.map((m) => m.saldo);
   const saldos = schedule ? applySchedule(base, schedule) : base;
@@ -363,7 +365,21 @@ function SpendingCapacity({
   const opening = (i: number) => (i === 0 ? saldoAbertura : saldos[i - 1]);
   const saidas = (i: number) => months[i].despesas + paid(i) + months[i].aportes;
   const resultado = (i: number) => saldos[i] - opening(i);
-  const acumulado = (i: number) => round2(saldos[i] - saldoAbertura);
+  const expenseIds = useMemo(
+    () => new Set(categories.filter((c) => EXPENSE_KINDS.includes(c.kind)).map((c) => c.id)),
+    [categories],
+  );
+  // Contas a pagar ainda não saíram da conta: o "Termina com" já descontou; a carteira devolve esse valor.
+  const aPagarAte = (i: number) => {
+    const [, fim] = monthRange(months[i].year, months[i].month0);
+    return round2(
+      transactions.reduce((s, t) => {
+        if (t.paid !== 0 || t.date > fim || !expenseIds.has(t.categoryId)) return s;
+        return s + t.amount;
+      }, 0),
+    );
+  };
+  const carteira = (i: number) => round2(saldos[i] + aPagarAte(i));
   // Livre = sobra real do mês (resultado). Só desconta o que falta para completar a reserva, se houver.
   // Não segura dinheiro para meses futuros — isso era o que deixava o livre menor que o resultado.
   const livreDoMes = (i: number) => {
@@ -491,8 +507,8 @@ function SpendingCapacity({
               <th className="px-3 py-2 text-right">Entra</th>
               <th className="px-3 py-2 text-right">Sai</th>
               <th className="px-3 py-2 text-right">Resultado do mês</th>
-              <th className="px-3 py-2 text-right">Sobra acumulada</th>
               <th className="px-3 py-2 text-right">Termina com</th>
+              <th className="bg-sky-50 px-3 py-2 text-right text-sky-800">Carteira</th>
               <th className="bg-emerald-50 px-3 py-2 text-right text-emerald-800">Livre no mês</th>
               <th className="bg-emerald-50/50 px-3 py-2 text-right text-emerald-800">Livre acumulado</th>
             </tr>
@@ -515,11 +531,14 @@ function SpendingCapacity({
                   {resultado(i) > 0 ? '+' : ''}
                   {formatBRL(resultado(i))}
                 </td>
-                <td className={cx('tabular px-3 py-1.5 text-right', acumulado(i) < 0 ? 'text-rose-700' : 'text-emerald-700')}>
-                  {formatBRL(acumulado(i))}
-                </td>
                 <td className={cx('tabular px-3 py-1.5 text-right font-semibold', saldos[i] < reserva ? 'text-rose-700' : 'text-slate-900')}>
                   {formatBRL(saldos[i])}
+                </td>
+                <td className={cx('tabular bg-sky-50/60 px-3 py-1.5 text-right font-semibold', carteira(i) < 0 ? 'text-rose-700' : 'text-sky-900')}>
+                  {formatBRL(carteira(i))}
+                  {aPagarAte(i) > 0 && (
+                    <span className="block text-xs font-medium text-amber-700">+{formatBRL(aPagarAte(i))} a pagar</span>
+                  )}
                 </td>
                 <td
                   className={cx(
@@ -547,7 +566,7 @@ function SpendingCapacity({
                 {formatBRL(totalResultado)}
               </td>
               <td />
-              <td />
+              <td className="bg-sky-50" />
               <td
                 className={cx(
                   'tabular bg-emerald-50 px-3 py-2 text-right',
@@ -568,7 +587,14 @@ function SpendingCapacity({
           </tfoot>
         </table>
         <div className="space-y-1 border-t border-slate-100 px-3 py-2 text-xs text-slate-500">
-          <p><strong>Começa com</strong> + <strong>Entra</strong> − <strong>Sai</strong> = <strong>Termina com</strong> (dinheiro em conta no fim do mês). O <strong>resultado do mês</strong> é só Entra − Sai, e a <strong>sobra acumulada</strong> soma os resultados desde o primeiro mês.</p>
+          <p>
+            <strong>Começa com</strong> + <strong>Entra</strong> − <strong>Sai</strong> = <strong>Termina com</strong> (saldo
+            contábil no fim do mês). O <strong>resultado do mês</strong> é só Entra − Sai.
+          </p>
+          <p>
+            <strong>Carteira</strong> é o dinheiro que de fato está na conta: o saldo do mês mais as despesas ainda não
+            pagas (marcadas em Contas a pagar). Quando você paga uma conta, a carteira e o “Termina com” ficam iguais.
+          </p>
           <p>
             <strong>Livre no mês</strong> é a sobra real do mês (renda − despesas
             {reserva > 0 ? `, menos o que falta para a reserva de ${formatBRL(reserva)}` : ''}). Se o mês fecha no negativo,
@@ -644,6 +670,8 @@ export default function Simulator() {
           summary={simSummary(sim)}
           onClear={() => setSim(EMPTY_SIM)}
           onEdit={() => setTab('gasto')}
+          categories={data.categories}
+          transactions={data.transactions}
         />
       )}
     </>
